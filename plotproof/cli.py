@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from html import escape
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import sys
 import tempfile
@@ -21,12 +21,27 @@ class StructuredParser(argparse.ArgumentParser):
         raise ValueError('invalid command line')
 
 
-class _DiscardOutput:
-    def write(self, text):
-        return len(text)
-
-    def flush(self):
-        return None
+@contextmanager
+def _quiet_user_output():
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved_stdout = os.dup(1)
+    saved_stderr = os.dup(2)
+    try:
+        with open(os.devnull, 'w', encoding='utf-8') as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+            try:
+                with redirect_stdout(sink), redirect_stderr(sink):
+                    yield
+            finally:
+                sys.stdout.flush()
+                sys.stderr.flush()
+                os.dup2(saved_stdout, 1)
+                os.dup2(saved_stderr, 2)
+    finally:
+        os.close(saved_stdout)
+        os.close(saved_stderr)
 
 
 class OutputError(ValueError):
@@ -61,6 +76,12 @@ def _preflight(json_path: str | None, html_path: str | None, *,
             destinations.append(None)
             continue
         path = Path(raw)
+        if os.name == 'nt':
+            for part in path.parts:
+                if part == path.anchor:
+                    continue
+                if part.endswith(('.', ' ')) or ':' in part or PureWindowsPath(part).is_reserved():
+                    raise OutputError('OUTPUT_AMBIGUOUS', 'Output paths contain ambiguous or reserved Windows components.')
         if path.is_symlink():
             raise OutputError('OUTPUT_SYMLINK', 'Output destinations must not be symbolic links.')
         resolved = path.resolve()
@@ -146,8 +167,10 @@ def _publish_texts(items: list[tuple[Path, str]]) -> None:
                 rollback_failed.append(path)
         if rollback_failed:
             remaining = tuple(backup.name for backup in backups.values() if backup.exists())
+            remaining += tuple(path.name for path in rollback_failed
+                               if path not in backups and path.exists())
             raise OutputError('OUTPUT_ROLLBACK_FAILED',
-                              'Publication and rollback failed; recover from the named backups.',
+                              'Publication and rollback failed; recover from the named backups or partial outputs.',
                               remaining) from None
         for backup in backups.values():
             _remove_quietly(backup)
@@ -186,14 +209,14 @@ def _load_figure(module_path: str, factory: str):
         raise ImportError
     module = module_from_spec(spec)
     try:
-        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+        with _quiet_user_output():
             spec.loader.exec_module(module)
     except SystemExit:
         raise
     except Exception:
         raise ImportError from None
     try:
-        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+        with _quiet_user_output():
             build = getattr(module, factory, None)
     except SystemExit:
         raise
@@ -202,7 +225,7 @@ def _load_figure(module_path: str, factory: str):
     if not callable(build):
         raise LookupError
     try:
-        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+        with _quiet_user_output():
             return build()
     except SystemExit:
         raise RuntimeError from None
@@ -231,6 +254,10 @@ def _emit_error(code: str, message: str, json_path: str | None, html_path: str |
             if html_target is not None:
                 items.append((html_target, _error_html(payload)))
             _publish_texts(items)
+        except OutputError as publication_error:
+            if publication_error.recovery_backups:
+                payload = _error_payload(code, message, publication_error.recovery_backups)
+                text = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + '\n'
         except Exception:
             pass
     try:
@@ -296,7 +323,7 @@ def _check_command(args) -> int:
                     force=args.force, input_path=args.module)
         return 2
     try:
-        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+        with _quiet_user_output():
             report = check_figure(fig, max_d3_work=args.max_d3_work)
     except SystemExit:
         _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path, args.html_path,
@@ -364,7 +391,8 @@ def _demo_command(args) -> int:
             staged.append((output / (name + '.html'), render_html(report)))
         _publish_texts(staged)
     except OutputError as error:
-        _emit_error(error.code, error.message, None)
+        _emit_error(error.code, error.message, None,
+                    recovery_backups=error.recovery_backups)
         return 2
     except Exception:
         _emit_error('OUTPUT_FAILED', 'Demo report publication failed.', None)

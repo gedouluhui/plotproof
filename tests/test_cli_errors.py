@@ -1,6 +1,9 @@
 """The CLI boundary must fail closed without leaking user diagnostics."""
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 from unittest.mock import patch
@@ -160,6 +163,46 @@ def test_user_print_cannot_corrupt_or_leak_structured_error(tmp_path, capsys):
                       encoding='utf-8')
     payload = invoke(None, capsys, module)
     assert_error(payload, 'IMPORT_FAILED')
+
+
+def test_low_level_stdout_write_cannot_corrupt_structured_error(tmp_path, capsys):
+    module = tmp_path / 'figure.py'
+    module.write_text('import os\nos.write(1, b"PRIVATE_USER_DETAIL")\nraise RuntimeError("PRIVATE_USER_DETAIL")\n',
+                      encoding='utf-8')
+    payload = invoke(None, capsys, module)
+    assert_error(payload, 'IMPORT_FAILED')
+
+
+def test_subprocess_low_level_stdout_write_cannot_corrupt_error(tmp_path):
+    module = tmp_path / 'figure.py'
+    module.write_text('import os\nos.write(1, b"PRIVATE_USER_DETAIL")\nraise RuntimeError("PRIVATE_USER_DETAIL")\n',
+                      encoding='utf-8')
+    result = subprocess.run([sys.executable, '-m', 'plotproof', 'check', str(module)],
+                            capture_output=True, text=True, encoding='utf-8', errors='replace')
+    assert result.returncode == 2
+    payload = json.loads(result.stdout)
+    assert_error(payload, 'IMPORT_FAILED')
+    assert result.stderr == ''
+
+
+def test_error_publication_rollback_names_reach_stdout(tmp_path, capsys, monkeypatch):
+    json_path = tmp_path / 'report.json'
+    html_path = tmp_path / 'report.html'
+    json_path.write_text('old json', encoding='utf-8')
+    html_path.write_text('old html', encoding='utf-8')
+    replace = os.replace
+
+    def fail_rollback(source, destination):
+        if Path(destination) == html_path and not str(source).endswith('.plotproof-backup'):
+            raise OSError('injected publication failure')
+        if Path(destination) == json_path and str(source).endswith('.plotproof-backup'):
+            raise OSError('injected rollback failure')
+        return replace(source, destination)
+
+    monkeypatch.setattr(cli.os, 'replace', fail_rollback)
+    cli._emit_error('INPUT_NOT_FOUND', 'missing', str(json_path), str(html_path), force=True)
+    payload = json.loads(capsys.readouterr().out)
+    assert 'report.json.plotproof-backup' in payload['error']['recovery_backups']
 
 
 def test_argparse_failure_is_structured(capsys):

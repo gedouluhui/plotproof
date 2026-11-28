@@ -27,7 +27,7 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 ### 安全输出与结构化错误
 
 `check` 与 `demo` 默认拒绝覆盖已有报告；确认需要替换时显式添加 `--force`。所有目标会在
-执行 figure 模块前预检：拒绝符号链接、非普通文件／父目录、输入模块别名（含硬链接）、JSON/HTML
+执行 figure 模块前预检：拒绝符号链接、非普通文件／父目录、Windows 尾点／空格／保留组件、输入模块别名（含硬链接）、JSON/HTML
 互相别名，以及与 `<目标>.plotproof-backup` 冲突的目标。报告文本先完整暂存，再按顺序发布；已有文件先备份。
 普通发布失败会回滚两个文件；回滚也失败时只保留并报告仍实际存在的恢复备份。此机制**不是崩溃原子性**：
 进程或断电仍可能留下不配套的报告。
@@ -39,7 +39,7 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 {"status":"ERROR","error":{"code":"INPUT_NOT_FOUND","message":"The input module does not exist."}}
 ```
 
-`--json` 或 `--html` 目的地安全时会尽量以配对方式写入错误 JSON 与最小转义 ERROR 页面；错误写入失败不会遮蔽原始错误。预检／参数失败只写 stdout，避免覆盖被拒绝的别名。用户 figure 模块的 stdout/stderr 会被丢弃，保证诊断可解析。`KeyboardInterrupt`
+`--json` 或 `--html` 目的地安全时会尽量以配对方式写入错误 JSON 与最小转义 ERROR 页面；错误写入失败不会遮蔽原始错误。预检／参数失败只写 stdout，避免覆盖被拒绝的别名。用户 figure 模块的 stdout/stderr 会在 Python 与操作系统 fd 层丢弃，子进程继承的输出也会被隔离。`KeyboardInterrupt`
 不会被转换。稳定错误码还包括 `FACTORY_NOT_FOUND`、`FACTORY_FAILED`、`IMPORT_FAILED`、
 `CHECK_FAILED`、`INVALID_ARGUMENTS`、`INVALID_BUDGET`、`OUTPUT_EXISTS`、`OUTPUT_ALIAS`、`INPUT_ALIAS`、
 `OUTPUT_SYMLINK`、`OUTPUT_BACKUP_EXISTS`、`OUTPUT_PUBLISH_FAILED` 和 `OUTPUT_ROLLBACK_FAILED`。
@@ -53,8 +53,8 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2-sum(c_i^2))/2
-union_sort_work = (n-1)*sum(sort_work(c_i))
-cut_union_work = pairs*sort_work(max(c_i)^2)
+union_sort_work = 3*(n-1)*sum(sort_work(c_i))
+cut_union_work = 3*pairs*sort_work(max(c_i)^2)
 fill_work = pairs*(fill_count + sort_work(fill_count))
 estimated_work = pairs + operand_work + intersection_work + union_sort_work
                  + cut_union_work + fill_work + 32*pairs
@@ -65,7 +65,7 @@ estimated_work = pairs + operand_work + intersection_work + union_sort_work
 行为保留。装配层仍因未采集字体 cmap 证据而将 `D4_missing_glyph` 标为未评估。D3 转为
 `not_assessed`，机器可读的 `complexity_budget` 记录估算分量、配对数、上限、公式和
 `skipped: true`；除非已有 `ERROR` 或高置信度 `FAIL` 正确优先，否则状态为 `UNKNOWN`。
-估算值等于上限时仍执行 D3。矩形并集采用精确坐标压缩线段树扫描，复杂度 O(m log m)；极端 x/y 轴独立缩放以避免中间溢出，真正无法表示为有限浮点数的并集面积会抛错，而不是输出 `NaN`／`Infinity` 证据。
+估算值等于上限时仍执行 D3。矩形并集采用精确有理数坐标压缩线段树扫描，复杂度 O(m log m)；有理坐标避免混合尺度下溢与中间溢出，真正无法表示为有限非零浮点数的面积会抛错，而不是返回虚假的有限零值。
 
 ### 证据与覆盖边界
 证据包括完整 pytest 测试，覆盖确定性核心、受限 PDF 读取器、CA1 采集、结构化 CLI、安全发布、复杂度预算和端到端装配。没有保留集结果、准确率数字或字体 cmap 证据，D4_missing_glyph 未评估。PASS 仅表示在已评估类别中且覆盖足够时未发现受支持的缺陷。

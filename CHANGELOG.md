@@ -13,7 +13,8 @@
   sweep, scale extreme axes independently, reject unrepresentable union areas, and pin all external CI Actions to full commit SHAs.
 - Prevent alias-error overwrites and backup-name collisions, publish paired error evidence, suppress user stdout/stderr,
   structure argparse/check `SystemExit` failures, validate both demo controls, and report only remaining recovery backups.
-- Include fill sorting/scanning and union-sort work in the D3 estimate.
+- Include fill sorting/scanning and all three union-sort passes in the D3 estimate.
+- Reject ambiguous Windows output components, isolate user output at OS-fd level, preserve rollback recovery names, and use an exact rational union sweep that cannot underflow mixed-scale evidence to false zero.
 - D4 `missing_glyph` remains not assessed: no font cmap evidence is collected.
 
 ## 0.1.0a2 — 2026-11-19

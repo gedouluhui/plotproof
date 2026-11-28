@@ -149,6 +149,17 @@ def test_rollback_failure_retains_named_recovery_backups(tmp_path, monkeypatch):
     assert not (tmp_path / 'report.html.plotproof-backup').exists()
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Windows trailing-dot alias control')
+def test_windows_trailing_dot_output_aliases_are_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, 'render_html', lambda report: '<p>new</p>\n')
+    json_path = tmp_path / 'report.json'
+    json_path.write_text('old json', encoding='utf-8')
+    with pytest.raises(cli.OutputError) as caught:
+        cli._save(report(), str(json_path), str(json_path) + '.plotproof-backup.', force=True)
+    assert caught.value.code == 'OUTPUT_AMBIGUOUS'
+    assert json_path.read_text(encoding='utf-8') == 'old json'
+
+
 def test_backup_name_collision_is_refused_before_publication(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'render_html', lambda report: '<p>new</p>\n')
     json_path = tmp_path / 'report.json'

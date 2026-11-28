@@ -53,11 +53,11 @@ def test_estimate_has_transparent_closed_form_components():
     assert estimate['pair_count'] == 6
     assert estimate['operand_work'] == 12
     assert estimate['intersection_work'] == 6
-    assert estimate['union_sort_work'] == 12
-    assert estimate['cut_union_work'] == 6
+    assert estimate['union_sort_work'] == 36
+    assert estimate['cut_union_work'] == 18
     assert estimate['fill_work'] == 0
     assert estimate['fixed_overhead'] == 192
-    assert estimate['estimated_work'] == 234
+    assert estimate['estimated_work'] == 270
 
 
 def test_fill_scans_are_included_in_d3_budget(monkeypatch):

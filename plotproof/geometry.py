@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import fsum, isfinite
+from fractions import Fraction
+from math import isfinite
 from typing import Iterable, Literal
 
 
@@ -66,24 +67,16 @@ def intersections(left: Iterable[Rect], right: Iterable[Rect]) -> tuple[Rect, ..
 
 
 def union_area(boxes: Iterable[Rect]) -> float:
-    """Exact coordinate-compressed segment-tree sweep in O(m log m).
-
-    Each rectangle contributes two range-add events. Covered y-length is
-    maintained without rescanning boxes, and x strips use the same binary64
-    ``fsum`` accumulation as the independent interval oracle.
-    """
+    """Exact rational coordinate-compressed segment-tree sweep in O(m log m)."""
     boxes = tuple(sorted(set(b for b in boxes if b.area > 0)))
     if not boxes:
         return 0.0
-    max_x = max(abs(value) for box in boxes for value in (box.x0, box.x1))
-    max_y = max(abs(value) for box in boxes for value in (box.y0, box.y1))
-    scale_x = max_x if max_x > 1e100 else 1.0
-    scale_y = max_y if max_y > 1e100 else 1.0
-    ys = sorted({value / scale_y for box in boxes for value in (box.y0, box.y1)})
+    coordinates = {value: Fraction(value) for box in boxes for value in box.as_tuple()}
+    ys = sorted({coordinates[value] for box in boxes for value in (box.y0, box.y1)})
     index = {y: i for i, y in enumerate(ys)}
     size = 4 * max(1, len(ys) - 1)
     cover = [0] * size
-    length = [0.0] * size
+    length = [Fraction(0)] * size
 
     def add(node: int, low: int, high: int, start: int, end: int, delta: int) -> None:
         if start <= low and high <= end:
@@ -97,11 +90,11 @@ def union_area(boxes: Iterable[Rect]) -> float:
         if cover[node]:
             length[node] = ys[high] - ys[low]
         elif high - low == 1:
-            length[node] = 0.0
+            length[node] = Fraction(0)
         else:
             length[node] = length[node * 2] + length[node * 2 + 1]
 
-    events = sorted((x / scale_x, index[box.y0 / scale_y], index[box.y1 / scale_y], delta)
+    events = sorted((coordinates[x], index[coordinates[box.y0]], index[coordinates[box.y1]], delta)
                     for box in boxes for x, delta in ((box.x0, 1), (box.x1, -1)))
     strips = []
     index_event = 0
@@ -113,8 +106,12 @@ def union_area(boxes: Iterable[Rect]) -> float:
             index_event += 1
         if index_event < len(events):
             strips.append((events[index_event][0] - x0) * length[1])
-    result = (fsum(strips) * scale_x) * scale_y
-    if not isfinite(result):
+    total = sum(strips, Fraction(0))
+    try:
+        result = float(total)
+    except OverflowError:
+        raise ValueError('rectangle union area is not representable as a finite float') from None
+    if not isfinite(result) or (total and result == 0.0):
         raise ValueError('rectangle union area is not representable as a finite float')
     return result
 

@@ -41,9 +41,9 @@ def estimate_d3_work(alignment: AlignmentResult, fills: Sequence[FilledRecord] =
     pairs = n * (n - 1) // 2
     operand_work = (n - 1) * total if n else 0
     intersection_work = (total * total - squares) // 2
-    union_sort_work = (n - 1) * sum(_sort_work(count) for count in counts) if n else 0
+    union_sort_work = 3 * (n - 1) * sum(_sort_work(count) for count in counts) if n else 0
     largest_intersection = max(counts, default=0) ** 2
-    cut_union_work = pairs * _sort_work(largest_intersection)
+    cut_union_work = 3 * pairs * _sort_work(largest_intersection)
     fill_count = len(fills)
     fill_work = pairs * (fill_count + _sort_work(fill_count))
     fixed_overhead = D3_FIXED_OVERHEAD * pairs

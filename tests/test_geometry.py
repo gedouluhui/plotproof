@@ -145,6 +145,13 @@ def test_union_handles_aggregate_length_overflow_without_nonfinite_result():
     assert g.union_area(boxes) == pytest.approx(3.2)
 
 
+def test_union_preserves_tiny_boxes_beside_huge_axis_coordinates():
+    g = geometry()
+    boxes = [g.Rect(0, 0, 1e-100, 1e100),
+             g.Rect(1e308, 0, 1.0000000000000002e308, 1e-308)]
+    assert g.union_area(boxes) == pytest.approx(1.0)
+
+
 def test_union_rejects_unrepresentable_total_area_instead_of_returning_infinity():
     g = geometry()
     boxes = [g.Rect(-1e154, -1e154, 0, 0), g.Rect(0, 0, 1e154, 1e154)]

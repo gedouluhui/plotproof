@@ -58,13 +58,13 @@ The CLI places loading, factory execution, checking, serialization and publicati
 structured error boundary. Exit 2 emits `{"status":"ERROR","error":{"code":"...","message":"..."}}`
 on stdout without tracebacks, arbitrary exception text or private absolute paths. User
 `SystemExit` is structured during import/factory/check execution; `KeyboardInterrupt` is not caught.
-User import/factory stdout and stderr are discarded. Safe `--json`/`--html` destinations receive
+User import/factory/check stdout and stderr are discarded at Python and OS-fd level, including inherited child handles. Safe `--json`/`--html` destinations receive
 the error JSON and a minimal escaped ERROR page as a pair when possible; preflight/argument
 failures remain stdout-only so they cannot overwrite a refused alias.
 
 Before loading/checking, all output destinations are preflighted. Symlinks, non-files, aliases
 of the input module (resolved paths and `samefile`, including hardlinks), and JSON/HTML aliases
-are refused. Existing files require explicit `--force`. Backup names are reserved during preflight,
+are refused, including ambiguous Windows trailing-dot/space/reserved components. Existing files require explicit `--force`. Backup names are reserved during preflight,
 so an output cannot collide with another output's recovery path. All report text is staged first;
 existing targets are copied to `<target>.plotproof-backup`, then atomically replaced per file in
 order. Ordinary publication failure rolls back all published targets. Successful rollback removes
@@ -82,8 +82,8 @@ After alignment, `estimate_d3_work` computes in O(n + fills):
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2-sum(c_i^2))/2
-union_sort_work = (n-1)*sum(sort_work(c_i))
-cut_union_work = pairs*sort_work(max(c_i)^2)
+union_sort_work = 3*(n-1)*sum(sort_work(c_i))
+cut_union_work = 3*pairs*sort_work(max(c_i)^2)
 fill_work = pairs*(fill_count + sort_work(fill_count))
 estimated_work = pairs + operand_work + intersection_work + union_sort_work
                  + cut_union_work + fill_work + 32*pairs
@@ -96,10 +96,9 @@ skips the entire D3 pair loop and records components, pair count, limit, formula
 added to `not_assessed`, and `_state` returns UNKNOWN unless ERROR or a high-confidence FAIL
 correctly dominates. D4 remains not assessed because the assembly still collects no cmap evidence.
 
-`geometry.union_area` uses coordinate compression plus a range-add/covered-length segment tree,
-O(m log m), with binary64 `fsum` strip integration. It does not rescan every rectangle per x strip.
-Extreme x/y axes are scaled independently before integration to avoid intermediate overflow, and
-unrepresentable true union area raises instead of returning nonfinite evidence.
+`geometry.union_area` uses exact rational coordinate compression plus a range-add/covered-length segment tree,
+O(m log m). Rational coordinates prevent mixed-scale underflow and intermediate overflow; unrepresentable
+or underflow-to-zero nonzero area raises instead of returning false finite evidence.
 Independent integer/fractional cell oracles, duplicates, touching boxes, extreme finite coordinates,
 randomized inputs and an operation-count regression protect the replacement.
 
