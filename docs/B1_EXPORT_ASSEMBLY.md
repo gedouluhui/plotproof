@@ -52,6 +52,49 @@ fail-closed decisions; it does not add a rule.
    assessed classes only. Hard limits (invalid geometry, ambiguous crop origin,
    non-rectangular clip, wrapped text) are still `ERROR`.
 
+## Fail-closed CLI and paired publication
+
+The CLI places loading, factory execution, checking, serialization and publication behind a
+structured error boundary. Exit 2 emits `{"status":"ERROR","error":{"code":"...","message":"..."}}`
+on stdout without tracebacks, arbitrary exception text or private absolute paths. User
+`SystemExit` is structured during import/factory execution; `KeyboardInterrupt` is not caught.
+A safe `--json` destination receives the same error object when possible, and an error-output
+failure does not replace the original diagnostic.
+
+Before loading/checking, all output destinations are preflighted. Symlinks, non-files, aliases
+of the input module (resolved paths and `samefile`, including hardlinks), and JSON/HTML aliases
+are refused. Existing files require explicit `--force`. All report text is staged first;
+existing targets are copied to `<target>.plotproof-backup`, then atomically replaced per file in
+order. Ordinary publication failure rolls back all published targets. Successful rollback removes
+backups; rollback failure retains the named backups and raises `OUTPUT_ROLLBACK_FAILED`.
+This is recoverable ordinary-failure behavior, **not crash atomicity**. Demo preflights and stages
+both controls together and uses the same force/backup/rollback mechanism.
+
+## D3 complexity budget and union geometry
+
+`check_figure` and pure `check_core` accept optional positive integer `max_d3_work`, default
+1,000,000; the CLI exposes `--max-d3-work`. Validation happens before capture/accounting.
+After alignment, `estimate_d3_work` computes in O(n):
+
+```text
+pairs = n*(n-1)/2
+operand_work = (n-1)*sum(c_i)
+intersection_work = (sum(c_i)^2-sum(c_i^2))/2
+estimated_work = pairs + operand_work + intersection_work + 32*pairs
+```
+
+`c_i` is the aligned character-box count, or one for an unaligned source box. The estimate is a
+declared operation budget, not a runtime prediction. An estimate strictly greater than the limit
+skips the entire D3 pair loop and records components, pair count, limit, formula and reason in
+`complexity_budget`. Equality executes D3. D1/D2 results remain, D3 is removed from `assessed` and
+added to `not_assessed`, and `_state` returns UNKNOWN unless ERROR or a high-confidence FAIL
+correctly dominates. D4 remains not assessed because the assembly still collects no cmap evidence.
+
+`geometry.union_area` now uses coordinate compression plus a range-add/covered-length segment tree,
+O(m log m), with binary64 `fsum` strip integration. It does not rescan every rectangle per x strip.
+Independent integer/fractional cell oracles, duplicates, touching boxes, extreme finite coordinates,
+randomized inputs and an operation-count regression protect the replacement.
+
 ## What the assembly does not do
 
 - No font cmap collection, so D4 is never assessed. A report that says `PASS` therefore
@@ -72,5 +115,8 @@ core:
 - a figure without an Agg canvas raises `CheckError` instead of guessing;
 - the demo CLI writes both reports and returns 0.
 
-The full suite is 358 tests. None of this is a holdout result, and the holdout remains
-unopened.
+Task 4 adds `tests/test_cli_errors.py`, `tests/test_output_alias.py`,
+`tests/test_complexity_budget.py`, and independent geometry sweep regressions. These exercise the
+real CLI/publication/core paths; fault injection is limited to ordinary filesystem failures.
+The full suite total is recorded in `task-4-report.md` beside the SDD brief rather than frozen in
+this architecture note. None of this is a holdout result, and the holdout remains unopened.

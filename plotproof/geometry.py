@@ -66,24 +66,50 @@ def intersections(left: Iterable[Rect], right: Iterable[Rect]) -> tuple[Rect, ..
 
 
 def union_area(boxes: Iterable[Rect]) -> float:
-    """Exact axis-aligned sweep, not a raster estimate or sum of box areas."""
+    """Exact coordinate-compressed segment-tree sweep in O(m log m).
+
+    Each rectangle contributes two range-add events. Covered y-length is
+    maintained without rescanning boxes, and x strips use the same binary64
+    ``fsum`` accumulation as the independent interval oracle.
+    """
     boxes = tuple(sorted(set(b for b in boxes if b.area > 0)))
-    xs = sorted({x for b in boxes for x in (b.x0, b.x1)})
+    if not boxes:
+        return 0.0
+    ys = sorted({y for b in boxes for y in (b.y0, b.y1)})
+    index = {y: i for i, y in enumerate(ys)}
+    size = 4 * max(1, len(ys) - 1)
+    cover = [0] * size
+    length = [0.0] * size
+
+    def add(node: int, low: int, high: int, start: int, end: int, delta: int) -> None:
+        if start <= low and high <= end:
+            cover[node] += delta
+        else:
+            middle = (low + high) // 2
+            if start < middle:
+                add(node * 2, low, middle, start, end, delta)
+            if middle < end:
+                add(node * 2 + 1, middle, high, start, end, delta)
+        if cover[node]:
+            length[node] = ys[high] - ys[low]
+        elif high - low == 1:
+            length[node] = 0.0
+        else:
+            length[node] = length[node * 2] + length[node * 2 + 1]
+
+    events = sorted((x, index[b.y0], index[b.y1], delta)
+                    for b in boxes for x, delta in ((b.x0, 1), (b.x1, -1)))
     strips = []
-    for x0, x1 in zip(xs, xs[1:]):
-        intervals = sorted((b.y0, b.y1) for b in boxes if b.x0 < x1 and b.x1 > x0)
-        if not intervals:
-            continue
-        start, end = intervals[0]
-        lengths = []
-        for low, high in intervals[1:]:
-            if low > end:
-                lengths.append(end - start)
-                start, end = low, high
-            else:
-                end = max(end, high)
-        lengths.append(end - start)
-        strips.append((x1 - x0) * fsum(lengths))
+    index_event = 0
+    while index_event + 1 < len(events):
+        x0 = events[index_event][0]
+        # Apply every start/end at x0 before integrating the next nonzero strip.
+        while index_event < len(events) and events[index_event][0] == x0:
+            _, start, end, delta = events[index_event]
+            add(1, 0, len(ys) - 1, start, end, delta)
+            index_event += 1
+        if index_event < len(events):
+            strips.append((events[index_event][0] - x0) * length[1])
     return fsum(strips)
 
 

@@ -68,6 +68,48 @@ def test_union_against_independent_unit_cell_oracle():
         assert g.union_area([g.Rect(*c) for c in coords]) == len(cells)
 
 
+def test_union_fractional_randomized_against_coordinate_cell_oracle():
+    g = geometry()
+    rng = random.Random(90210)
+    for _ in range(100):
+        boxes = []
+        for _ in range(rng.randrange(15)):
+            x0, x1 = sorted((rng.uniform(-10, 10), rng.uniform(-10, 10)))
+            y0, y1 = sorted((rng.uniform(-10, 10), rng.uniform(-10, 10)))
+            boxes.append(g.Rect(x0, y0, x1, y1))
+        xs = sorted({x for b in boxes for x in (b.x0, b.x1)})
+        ys = sorted({y for b in boxes for y in (b.y0, b.y1)})
+        expected = math.fsum((x1 - x0) * (y1 - y0)
+            for x0, x1 in zip(xs, xs[1:]) for y0, y1 in zip(ys, ys[1:])
+            if any(b.x0 <= x0 and x1 <= b.x1 and b.y0 <= y0 and y1 <= b.y1 for b in boxes))
+        assert g.union_area(boxes + boxes[:3]) == pytest.approx(expected, rel=1e-14, abs=1e-14)
+
+
+def test_union_touching_duplicates_and_extreme_finite_coordinates():
+    g = geometry()
+    assert g.union_area([g.Rect(0, 0, 1, 1), g.Rect(1, 0, 2, 1),
+                         g.Rect(0, 1, 1, 2), g.Rect(1, 1, 2, 2)]) == 4
+    huge = [g.Rect(-1e150, -1e150, 1e150, 1e150),
+            g.Rect(0, 0, 5e149, 5e149), g.Rect(-1e150, -1e150, 1e150, 1e150)]
+    assert g.union_area(huge) == pytest.approx(4e300, rel=1e-15)
+    tiny = g.Rect(0, 0, 1e-150, 1e-150)
+    assert g.union_area([tiny, tiny]) == pytest.approx(1e-300, rel=1e-15, abs=0)
+
+
+def test_union_sweep_does_not_rescan_every_box_per_strip(monkeypatch):
+    g = geometry()
+    sorts = {'count': 0}
+    original_sorted = sorted
+    def counted_sorted(*args, **kwargs):
+        sorts['count'] += 1
+        return original_sorted(*args, **kwargs)
+    import builtins
+    monkeypatch.setattr(builtins, 'sorted', counted_sorted)
+    boxes = [g.Rect(i, 0, i + 2, 1) for i in range(200)]
+    assert g.union_area(boxes) == 201
+    assert sorts['count'] <= 4
+
+
 @pytest.mark.parametrize('box,want', [
     ((0, 0, 1, 1), None), ((-1, 0, 1, 2), 'high'),
     ((-0.99, 0, 1.01, 2), 'medium'), ((-2, 0, -1, 1), 'high'),

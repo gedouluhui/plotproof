@@ -22,13 +22,52 @@ python -m plotproof demo --output plotproof-demo
 ```sh
 python -m plotproof check does-not-exist.py --json missing-report.json --html missing-report.html
 ```
-预期：缺失的 figure 模块被拒绝，退出码 2，且不声称成功。
+预期：缺失的 figure 模块返回结构化错误，退出码为 2，stdout 输出 JSON，且不声称成功。
+
+### 安全输出与结构化错误
+
+`check` 与 `demo` 默认拒绝覆盖已有报告；确认需要替换时显式添加 `--force`。所有目标会在
+执行 figure 模块前预检：拒绝符号链接、非普通文件、输入模块别名（含硬链接）以及 JSON/HTML
+互相别名。报告文本先完整暂存，再按顺序发布；已有文件备份为 `<目标>.plotproof-backup`。
+普通发布失败会回滚两个文件；回滚也失败时保留带名称的备份供人工恢复。此机制**不是崩溃原子性**：
+进程或断电仍可能留下不配套的报告。
+
+输入、工厂、检查、预算和输出失败均返回退出码 2，stdout 只输出如下结构化对象，不包含 traceback、
+原始异常内容或私有绝对路径：
+
+```json
+{"status":"ERROR","error":{"code":"INPUT_NOT_FOUND","message":"The input module does not exist."}}
+```
+
+`--json` 目的地安全时也会写入同一错误对象；错误写入失败不会遮蔽原始错误。`KeyboardInterrupt`
+不会被转换。稳定错误码还包括 `FACTORY_NOT_FOUND`、`FACTORY_FAILED`、`IMPORT_FAILED`、
+`CHECK_FAILED`、`INVALID_BUDGET`、`OUTPUT_EXISTS`、`OUTPUT_ALIAS`、`INPUT_ALIAS`、
+`OUTPUT_SYMLINK`、`OUTPUT_PUBLISH_FAILED` 和 `OUTPUT_ROLLBACK_FAILED`。
+
+### D3 复杂度预算
+
+`check_figure(..., max_d3_work=N)` 与 `check --max-d3-work N` 接受正整数，默认上限为
+1,000,000 个声明操作。对齐后以 O(n) 估算全部受支持单元的两两工作：
+
+```text
+pairs = n*(n-1)/2
+operand_work = (n-1)*sum(c_i)
+intersection_work = (sum(c_i)^2-sum(c_i^2))/2
+estimated_work = pairs + operand_work + intersection_work + 32*pairs
+```
+
+`c_i` 为对齐后的字符框数（未对齐时为一个源框）。这是声明的操作预算，不是精确耗时预测。
+估算值超过上限时跳过整个 D3 两两循环，绝不静默丢弃部分配对；D1、D2 和核心的显式 D4
+行为保留。装配层仍因未采集字体 cmap 证据而将 `D4_missing_glyph` 标为未评估。D3 转为
+`not_assessed`，机器可读的 `complexity_budget` 记录估算分量、配对数、上限、公式和
+`skipped: true`；除非已有 `ERROR` 或高置信度 `FAIL` 正确优先，否则状态为 `UNKNOWN`。
+估算值等于上限时仍执行 D3。矩形并集采用精确坐标压缩线段树扫描，复杂度 O(m log m)。
 
 ### 证据与覆盖边界
-证据包括 356 项测试，覆盖确定性核心、受限 PDF 读取器、CA1 采集和一个端到端装配。没有保留集结果、准确率数字或字体 cmap 证据，D4_missing_glyph 未评估。PASS 仅表示在已评估类别中且覆盖足够时未发现受支持的缺陷。
+证据包括完整 pytest 测试，覆盖确定性核心、受限 PDF 读取器、CA1 采集、结构化 CLI、安全发布、复杂度预算和端到端装配。没有保留集结果、准确率数字或字体 cmap 证据，D4_missing_glyph 未评估。PASS 仅表示在已评估类别中且覆盖足够时未发现受支持的缺陷。
 
 ### 支持状态
 版本 0.1.0a2 是面向 Python 3.12 和 Matplotlib 3.10.8 的 B1 工程预览。PDF worker 路径仅在 Windows 上验证。它不是认证检测器，也没有准确率声明。维护为尽力而为，不提供 SLA。
 
 ### 限制
-不支持旋转文字、数学公式、TeX、自动换行/栅格化文字、路径效果、任意/多页/旋转 PDF，也不做语义或美学判断。当图像或集合导致绘制清单不完整时，D2 会被跳过。
+不支持旋转文字、数学公式、TeX、自动换行/栅格化文字、路径效果、任意/多页/旋转 PDF，也不做语义或美学判断。当图像或集合导致绘制清单不完整时，D2 会被跳过；D3 估算工作量超过预算时整类跳过。输出回滚不具备崩溃原子性。

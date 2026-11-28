@@ -14,6 +14,35 @@ from .units import Unit
 CLASSES = {'D1': 'clipped_text', 'D2': 'occluded_text',
            'D3': 'overlapping_text', 'D4': 'missing_glyph'}
 PRIORITY = {'D1': 0, 'D4': 1, 'D2': 2, 'D3': 3}
+DEFAULT_MAX_D3_WORK = 1_000_000
+D3_FIXED_OVERHEAD = 32
+D3_FORMULA = ('pairs + (n-1)*sum(c_i) + '
+              '(sum(c_i)^2-sum(c_i^2))/2 + 32*pairs')
+
+
+def validate_max_d3_work(value: int) -> int:
+    if type(value) is not int or value <= 0:
+        raise ValueError('max_d3_work must be a positive integer')
+    return value
+
+
+def estimate_d3_work(alignment: AlignmentResult) -> dict:
+    """Declared operation estimate in O(n), not a wall-clock prediction."""
+    supported = tuple(u for u in alignment.units.units if not u.unsupported_reason)
+    n = len(supported)
+    counts = [len(alignment.assignments[uid].boxes) if uid in alignment.assignments else 1
+              for uid in (u.record.source_object_id for u in supported)]
+    total = sum(counts)
+    squares = sum(count * count for count in counts)
+    pairs = n * (n - 1) // 2
+    operand_work = (n - 1) * total if n else 0
+    intersection_work = (total * total - squares) // 2
+    return {'supported_units': n, 'operand_boxes': total, 'pair_count': pairs,
+            'operand_work': operand_work, 'intersection_work': intersection_work,
+            'fixed_overhead': D3_FIXED_OVERHEAD,
+            'estimated_work': pairs + operand_work + intersection_work + D3_FIXED_OVERHEAD * pairs,
+            'formula': D3_FORMULA}
+
 
 
 @dataclass(frozen=True)
@@ -182,7 +211,10 @@ def apply_precedence(findings: Sequence[Finding]) -> tuple[Finding, ...]:
 
 
 def detect_rules(alignment: AlignmentResult, page: Rect,
-                 fills: Sequence[FilledRecord], glyphs: Mapping[int, Sequence[GlyphEvidence]]) -> tuple[Finding, ...]:
+                 fills: Sequence[FilledRecord], glyphs: Mapping[int, Sequence[GlyphEvidence]],
+                 *, max_d3_work: int = DEFAULT_MAX_D3_WORK,
+                 budget_record: list[dict | None] | None = None) -> tuple[Finding, ...]:
+    limit = validate_max_d3_work(max_d3_work)
     supported = sorted((u for u in alignment.units.units if not u.unsupported_reason),
                        key=lambda u: u.record.source_object_id)
     findings = []
@@ -194,7 +226,14 @@ def detect_rules(alignment: AlignmentResult, page: Rect,
                 if candidate:
                     findings.append(candidate)
         findings.extend(_d4(unit, span is not None, glyphs.get(uid, ())))
-    for left, right in combinations(supported, 2):
-        if candidate := _d3(left, right, alignment, fills):
-            findings.append(candidate)
+    estimate = estimate_d3_work(alignment)
+    skipped = estimate['estimated_work'] > limit
+    if budget_record is not None:
+        budget_record.append(None if not skipped else {
+            **estimate, 'limit': limit, 'skipped': True,
+            'reason': 'estimated D3 pair work exceeds the declared budget'})
+    if not skipped:
+        for left, right in combinations(supported, 2):
+            if candidate := _d3(left, right, alignment, fills):
+                findings.append(candidate)
     return apply_precedence(findings)

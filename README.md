@@ -5,8 +5,8 @@ figure intends to draw at save time, compares that record with the exported PDF,
 reports what went wrong — or `UNKNOWN` when the evidence is not strong enough.
 
 > **Status: B1 engineering preview (2026-11-19).** The deterministic checker core, the
-> bounded PDF reader and the CA1 save-time capture layer are implemented and tested
-> (356 tests). An experimental assembly runs the whole path end to end on one figure.
+> bounded PDF reader and the CA1 save-time capture layer are implemented and tested.
+> An experimental assembly runs the whole path end to end on one figure.
 > It is **not** a certified detector: there is no holdout run, no accuracy number, and
 > no font evidence, so `D4_missing_glyph` is never assessed. Read
 > [What this does not do](#what-this-does-not-do) before trusting any output.
@@ -77,16 +77,45 @@ def figure():
 ```
 
 ```bash
-.venv/Scripts/python -m plotproof check make_figure.py --json report.json --html report.html
-# exit 0 for PASS/UNKNOWN, 1 for FAIL, 2 when the figure is outside the contract
+.venv/Scripts/python -m plotproof check make_figure.py --json report.json --html report.html --max-d3-work 1000000
+# add --force only when intentionally replacing existing reports
+# exit 0 for PASS/UNKNOWN, 1 for FAIL, 2 for ERROR reports or input/check/budget/output failures
 ```
+
+Existing JSON/HTML files are refused unless `--force` is supplied. Destinations are
+preflighted before the figure module runs: symlinks, non-files, input-module aliases
+(including hardlinks), and JSON/HTML aliases are rejected. Report text is staged before
+publication. Existing targets are backed up as `<target>.plotproof-backup`, then replaced
+in order; an ordinary publication failure rolls back both files. If rollback also fails,
+the named backups are retained for manual recovery. This is **not crash atomicity**: a
+process or power loss can leave a mixed pair. The demo uses the same policy and also
+requires `--force` to replace old evidence.
+
+### Structured CLI errors
+
+Input, factory, check, budget and output failures return exit 2 and print one JSON object
+to stdout, without a traceback or private exception/path details:
+
+```json
+{
+  "status": "ERROR",
+  "error": {"code": "INPUT_NOT_FOUND", "message": "The input module does not exist."}
+}
+```
+
+When `--json` is a safe destination, the same error object is published there. A failed
+error-publication attempt never hides the original error. `KeyboardInterrupt` is not
+converted. Other stable codes include `FACTORY_NOT_FOUND`, `FACTORY_FAILED`,
+`IMPORT_FAILED`, `CHECK_FAILED`, `INVALID_BUDGET`, `OUTPUT_EXISTS`, `OUTPUT_ALIAS`,
+`INPUT_ALIAS`, `OUTPUT_SYMLINK`, `OUTPUT_PUBLISH_FAILED` and
+`OUTPUT_ROLLBACK_FAILED`.
 
 The library form is the same call:
 
 ```python
 import plotproof
 
-report = plotproof.check_figure(fig)      # captures, reads, checks
+report = plotproof.check_figure(fig, max_d3_work=1_000_000)  # optional positive integer
 print(report.state, report.assessed)
 ```
 
@@ -96,7 +125,7 @@ print(report.state, report.assessed)
 |---|---|---|
 | D1 | `clipped_text` — a positive-area character box has at least half its area outside the page, or its centre strictly outside | assessed |
 | D2 | `occluded_text` — one artist with `α_eff ≥ 0.95`, painted after the text, covers at least 90% of it | assessed **only** when no image or collection was painted; otherwise reported as not assessed |
-| D3 | `overlapping_text` — two text objects' painted character boxes overlap enough to impair reading | assessed |
+| D3 | `overlapping_text` — two text objects' painted character boxes overlap enough to impair reading | assessed unless its declared work budget is exceeded |
 | D4 | `missing_glyph` — a character is absent from every resolved font and Matplotlib warned about it | **not assessed** (no font cmap evidence is collected yet) |
 
 Every report states the classes it assessed and why the others were skipped:
@@ -110,6 +139,31 @@ Every report states the classes it assessed and why the others were skipped:
   "coverage": {"aligned_units": 13, "total_units": 13, "ratio": 1.0}
 }
 ```
+
+### D3 complexity budget
+
+`check_figure(..., max_d3_work=N)` and `check --max-d3-work N` accept a positive integer;
+the finite default is 1,000,000 declared operations. After alignment, PlotProof estimates
+all supported-unit pair work in O(n):
+
+```text
+pairs = n*(n-1)/2
+operand_work = (n-1)*sum(c_i)
+intersection_work = (sum(c_i)^2 - sum(c_i^2))/2
+estimated_work = pairs + operand_work + intersection_work + 32*pairs
+```
+
+Here `c_i` is the aligned character-box count (or one source box when unaligned). This is
+a transparent operation budget, not an exact runtime prediction. If the estimate exceeds
+the limit, the entire D3 pair loop is skipped: no individual pairs are silently dropped.
+D1, D2 and the core's explicit D4 behavior remain intact; the assembly still reports
+`D4_missing_glyph` as not assessed because it collects no font cmap evidence. D3 moves to
+`not_assessed`, a machine-readable `complexity_budget` record reports the components,
+pair count, limit, formula and `skipped: true`, and the state becomes `UNKNOWN` unless an
+existing `ERROR` or high-confidence `FAIL` correctly dominates. The boundary is inclusive.
+
+Rectangle unions use an exact coordinate-compressed segment-tree sweep, O(m log m), rather
+than rescanning every box for every x strip.
 
 **`PASS` means "no supported defect was found with sufficient coverage in the assessed
 classes".** It is not a statement that the figure is correct, and it is not a benchmark
@@ -204,7 +258,7 @@ Verified facts worth knowing before extending this:
 
 ```bash
 .venv/Scripts/python -m pip install -e ".[dev]"
-.venv/Scripts/python -m pytest              # 356 tests
+python -m pytest              # run the full suite; see task report for verified totals
 .venv/Scripts/python benchmark/validate_manifest.py
 ```
 
@@ -223,21 +277,24 @@ PlotProof 检查 Matplotlib 导出 PDF 时的**静默失败**：轴标签被页�
 文字互相遮挡、中文缺字变成空白或方框。它靠两条证据：保存时在 Matplotlib 内部记录的
 绘制意图，以及用受限 PDFium 子进程读出的字符框。
 
-当前是 **B1 工程预览**：确定性核心、受限 PDF 读取、CA1 保存期采集都已实现并通过 356 项
-测试；端到端装配可以真正跑通一张图，**但不是认证过的检测器**——没有保留集结果、没有
+当前是 **B1 工程预览**：确定性核心、受限 PDF 读取、CA1 保存期采集都已实现并通过完整测试；
+端到端装配可以真正跑通一张图，**但不是认证过的检测器**——没有保留集结果、没有
 准确率数字、没有字体 cmap 证据。
 
-- 已评估：D1 文字被裁、D3 文字重叠；D2 遮挡仅在“没有图像/集合被绘制”时评估。
+- 已评估：D1 文字被裁、D3 文字重叠（未超出复杂度预算时）；D2 遮挡仅在“没有图像/集合被绘制”时评估。
 - 未评估：D4 缺字（下一步做字体证据）。
 - 旋转文字（含默认竖排 y 轴标签）、数学公式、自动换行文字不支持，会强制 `UNKNOWN`。
 - `PASS` 只表示“在已评估类别中、覆盖率足够时没发现受支持的缺陷”，不代表图正确。
 
 ```bash
 python -m plotproof demo --output plotproof-demo        # 干净图 PASS / 故意裁切图 FAIL
-python -m plotproof check make_figure.py --html report.html
+python -m plotproof demo --output plotproof-demo --force # 明确替换旧证据
+python -m plotproof check make_figure.py --html report.html --max-d3-work 1000000
 ```
 
-退出码：`0` 表示 PASS/UNKNOWN，`1` 表示 FAIL，`2` 表示超出契约。
+退出码：`0` 表示 PASS/UNKNOWN，`1` 表示 FAIL，`2` 表示 ERROR 报告或输入、工厂、检查、预算、输出错误。
+错误以 stdout 中的结构化 JSON 返回；旧报告需显式 `--force` 才替换，相关回滚与 D3 预算语义
+见上方“安全输出”“结构化 CLI 错误”和“D3 复杂度预算”。
 
 ## Quickstart and support
 
@@ -259,13 +316,13 @@ Expected: The generated clean figure passes and the deliberately clipped figure 
 ```sh
 python -m plotproof check does-not-exist.py --json missing-report.json --html missing-report.html
 ```
-Expected: The missing figure module is rejected with exit 2 and no success is claimed.
+Expected: The missing figure module returns a structured stdout JSON error with exit 2 and no success is claimed. Existing outputs require explicit `--force`; safe error JSON is published when possible. `--max-d3-work` bounds all D3 pair evaluation.
 
 ### Evidence and coverage boundaries
-Evidence includes 356 tests for the deterministic core, bounded PDF reader, CA1 capture, and one end-to-end assembly. There is no holdout run, accuracy number, or font cmap evidence, and D4_missing_glyph is not assessed. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
+Evidence includes the full pytest suite for the deterministic core, bounded PDF reader, CA1 capture, structured CLI, safe publication, complexity budget and end-to-end assembly. There is no holdout run, accuracy number, or font cmap evidence, and D4_missing_glyph is not assessed. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
 
 ### Support status
 Version 0.1.0a2 is a B1 engineering preview for Python 3.12 and Matplotlib 3.10.8. The PDF worker path is verified on Windows only. It is not a certified detector and has no accuracy claim. Maintenance is best-effort with no SLA.
 
 ### Limitations
-Rotated text, mathtext, TeX, wrapped/rasterized text, path effects, arbitrary/multi-page/rotated PDFs, and semantic or aesthetic judgment are outside scope. D2 is skipped when images or collections prevent a complete paint inventory.
+Rotated text, mathtext, TeX, wrapped/rasterized text, path effects, arbitrary/multi-page/rotated PDFs, and semantic or aesthetic judgment are outside scope. D2 is skipped when images or collections prevent a complete paint inventory. D3 is skipped as a whole when its declared work budget is exceeded. Output rollback is not crash atomicity.

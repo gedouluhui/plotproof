@@ -4,6 +4,14 @@
 ## Unreleased
 
 - Align public governance, bilingual quickstarts, issue templates, and documentation validation.
+- Make CLI failures structured and fail closed, add explicit `--force` and rollback-safe paired
+  report publication, and apply the same overwrite policy to demo evidence.
+- Add the optional positive `max_d3_work` budget (default 1,000,000 declared operations) to the
+  library and CLI. Over-budget runs skip all D3 pairs, mark D3 not assessed, emit a transparent
+  `complexity_budget` record, and remain UNKNOWN unless ERROR/high-confidence FAIL dominates.
+- Replace rectangle-union strip rescans with an exact O(m log m) coordinate-compressed segment-tree
+  sweep and pin all external CI Actions to full commit SHAs.
+- D4 `missing_glyph` remains not assessed: no font cmap evidence is collected.
 ## 0.1.0a2 — 2026-11-19
 
 Fixes what a fresh install would have hit.
