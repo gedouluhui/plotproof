@@ -19,7 +19,7 @@ MUTATIONS = [
         ("    if box.area == 0:\n        return None\n", ''),
         ('(outside > 0 and outside >= 0.5 * box.area)', '(outside >= 0.5 * box.area)'),
      ), 'test_geometry.py::test_boundary_positive_area_and_unrounded_thresholds'),
-    ('sum_not_union', 'geometry', (('return fsum(strips)', 'return fsum(b.area for b in boxes)'),),
+    ('sum_not_union', 'geometry', (('total = sum(strips, Fraction(0))', 'total = sum((box.area for box in boxes), Fraction(0))'),),
      'test_geometry.py::test_union_is_not_sum_or_bounding_box_and_ignores_degenerates'),
     ('no_wrapper_reconciliation', 'units', (
         ('if record.is_unit is not (reason is None) or record.exclusion_reason != reason:', 'if False:'),),

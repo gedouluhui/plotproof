@@ -12,7 +12,7 @@ from .alignment import align_units
 from .evidence import GlyphEvidence, PdfChar, TextRecord
 from .geometry import Rect, Transform
 from .occlusion import FilledRecord
-from .rules import Finding, detect_rules
+from .rules import DEFAULT_MAX_D3_WORK, Finding, detect_rules, validate_max_d3_work
 from .units import AccountingError, enumerate_units
 
 
@@ -24,6 +24,7 @@ class CoreResult:
     unknown_objects: tuple[dict, ...]
     errors: tuple[dict, ...]
     zero_unit_samples: int
+    complexity_budget: dict | None = None
 
     def to_dict(self) -> dict:
         result = asdict(self)
@@ -59,25 +60,29 @@ def _check_references(records: Sequence[TextRecord], fills: Sequence[FilledRecor
 def check_core(*, records: Sequence[TextRecord], chars: Sequence[PdfChar],
                fills: Sequence[FilledRecord], glyphs: Mapping[int, Sequence[GlyphEvidence]],
                transform: Transform, page: Rect, source_units_total: int,
-               errors: Sequence[dict] = ()) -> CoreResult:
+               errors: Sequence[dict] = (), max_d3_work: int = DEFAULT_MAX_D3_WORK) -> CoreResult:
     """Evaluate validated in-memory facts; ERROR dominates all other states."""
+    validate_max_d3_work(max_d3_work)
     errors = tuple(dict(error) for error in errors)
+    budget_record = []
     try:
         _check_references(records, fills, glyphs)
         units = enumerate_units(records, transform, page, source_units_total)
         alignment = align_units(units, chars, glyphs)
         coverage = alignment.coverage
-        findings = detect_rules(alignment, page, fills, glyphs)
+        findings = detect_rules(alignment, page, fills, glyphs,
+                                max_d3_work=max_d3_work, budget_record=budget_record)
     except AccountingError as error:
         return CoreResult('ERROR', None, (), (), (*errors, {'stage': 'accounting', 'message': str(error)}), 0)
+    budget = budget_record[0]
     unknown = tuple({'source_object_id': uid, 'reason': reason} for uid, reason in alignment.unknown.items())
     if errors:
         state = 'ERROR'
     elif any(f.confidence == 'high' for f in findings):
         state = 'FAIL'
-    elif (findings or coverage['ratio'] is None or coverage['ratio'] < 0.90
+    elif (budget is not None or findings or coverage['ratio'] is None or coverage['ratio'] < 0.90
           or coverage['unsupported_units'] > 0):
         state = 'UNKNOWN'
     else:
         state = 'PASS'
-    return CoreResult(state, coverage, findings, unknown, errors, int(source_units_total == 0))
+    return CoreResult(state, coverage, findings, unknown, errors, int(source_units_total == 0), budget)

@@ -1,5 +1,31 @@
 # Changelog
 
+
+## Unreleased
+
+- Align public governance, bilingual quickstarts, issue templates, and documentation validation.
+- Make CLI failures structured and fail closed, add explicit `--force` and rollback-safe paired
+  report publication, and apply the same overwrite policy to demo evidence.
+- Add the optional positive `max_d3_work` budget (default 1,000,000 declared operations) to the
+  library and CLI. Over-budget runs skip all D3 pairs, mark D3 not assessed, emit a transparent
+  `complexity_budget` record, and remain UNKNOWN unless ERROR/high-confidence FAIL dominates.
+- Replace rectangle-union strip rescans with an exact O(m log m) coordinate-compressed segment-tree
+  sweep, scale extreme axes independently, reject unrepresentable union areas, and pin all external CI Actions to full commit SHAs.
+- Prevent alias-error overwrites and backup-name collisions, publish paired error evidence, suppress user stdout/stderr,
+  structure argparse/check `SystemExit` failures, validate both demo controls, and report only remaining recovery backups.
+- Include fill sorting/scanning and the exact m/2m/2m union-sort passes in the D3 estimate.
+- Reject ambiguous Windows output components, isolate user output at OS-fd level, preserve rollback recovery names, and use an exact rational union sweep that cannot underflow mixed-scale evidence to false zero.
+- D4 `missing_glyph` remains not assessed: no font cmap evidence is collected.
+
+## 0.1.0a3 — 2026-11-29
+
+- Add structured CLI errors, explicit force semantics, paired rollback-safe reports, OS-fd output isolation and strict Windows output-component checks.
+- Replace rectangle-union rescans with an exact rational coordinate-compressed segment-tree sweep; reject unrepresentable areas and account for fill and union sorting in the D3 work budget.
+- Validate clean and clipped demo controls before publication and preserve named recovery evidence on failed rollback.
+- Reject positive exact union areas that underflow binary64, count full aligned witness/background scans in D3 work, and refuse destination identity changes after preflight.
+- Remove partial backup copies after copy failures.
+- Verify 432 tests with two Windows privilege skips, the 228-sample manifest and real demo outputs. D4 remains unassessed and no holdout accuracy is claimed.
+
 ## 0.1.0a2 — 2026-11-19
 
 Fixes what a fresh install would have hit.

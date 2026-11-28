@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import fsum, isfinite
+from fractions import Fraction
+from math import isfinite
 from typing import Iterable, Literal
 
 
@@ -52,7 +53,7 @@ class Rect:
 
 
 def bounding_rect(boxes: Iterable[Rect]) -> Rect | None:
-    boxes = tuple(b for b in boxes if b.area > 0)
+    boxes = tuple(b for b in boxes if b.x1 > b.x0 and b.y1 > b.y0)
     if not boxes:
         return None
     return Rect(min(b.x0 for b in boxes), min(b.y0 for b in boxes),
@@ -66,25 +67,53 @@ def intersections(left: Iterable[Rect], right: Iterable[Rect]) -> tuple[Rect, ..
 
 
 def union_area(boxes: Iterable[Rect]) -> float:
-    """Exact axis-aligned sweep, not a raster estimate or sum of box areas."""
-    boxes = tuple(sorted(set(b for b in boxes if b.area > 0)))
-    xs = sorted({x for b in boxes for x in (b.x0, b.x1)})
+    """Exact rational coordinate-compressed segment-tree sweep in O(m log m)."""
+    boxes = tuple(sorted(set(b for b in boxes if b.x1 > b.x0 and b.y1 > b.y0)))
+    if not boxes:
+        return 0.0
+    coordinates = {value: Fraction(value) for box in boxes for value in box.as_tuple()}
+    ys = sorted({coordinates[value] for box in boxes for value in (box.y0, box.y1)})
+    index = {y: i for i, y in enumerate(ys)}
+    size = 4 * max(1, len(ys) - 1)
+    cover = [0] * size
+    length = [Fraction(0)] * size
+
+    def add(node: int, low: int, high: int, start: int, end: int, delta: int) -> None:
+        if start <= low and high <= end:
+            cover[node] += delta
+        else:
+            middle = (low + high) // 2
+            if start < middle:
+                add(node * 2, low, middle, start, end, delta)
+            if middle < end:
+                add(node * 2 + 1, middle, high, start, end, delta)
+        if cover[node]:
+            length[node] = ys[high] - ys[low]
+        elif high - low == 1:
+            length[node] = Fraction(0)
+        else:
+            length[node] = length[node * 2] + length[node * 2 + 1]
+
+    events = sorted((coordinates[x], index[coordinates[box.y0]], index[coordinates[box.y1]], delta)
+                    for box in boxes for x, delta in ((box.x0, 1), (box.x1, -1)))
     strips = []
-    for x0, x1 in zip(xs, xs[1:]):
-        intervals = sorted((b.y0, b.y1) for b in boxes if b.x0 < x1 and b.x1 > x0)
-        if not intervals:
-            continue
-        start, end = intervals[0]
-        lengths = []
-        for low, high in intervals[1:]:
-            if low > end:
-                lengths.append(end - start)
-                start, end = low, high
-            else:
-                end = max(end, high)
-        lengths.append(end - start)
-        strips.append((x1 - x0) * fsum(lengths))
-    return fsum(strips)
+    index_event = 0
+    while index_event + 1 < len(events):
+        x0 = events[index_event][0]
+        while index_event < len(events) and events[index_event][0] == x0:
+            _, start, end, delta = events[index_event]
+            add(1, 0, len(ys) - 1, start, end, delta)
+            index_event += 1
+        if index_event < len(events):
+            strips.append((events[index_event][0] - x0) * length[1])
+    total = sum(strips, Fraction(0))
+    try:
+        result = float(total)
+    except OverflowError:
+        raise ValueError('rectangle union area is not representable as a finite float') from None
+    if not isfinite(result) or (total and result == 0.0):
+        raise ValueError('rectangle union area is not representable as a finite float')
+    return result
 
 
 def iou(left: Rect, right: Rect) -> float:

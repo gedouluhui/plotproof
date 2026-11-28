@@ -27,6 +27,7 @@ from .evidence import TextRecord
 from .geometry import Rect, Transform
 from .occlusion import FilledRecord
 from .pdf_input import PdfReadError, read_pdf
+from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
 from .units import AccountingError, exclusion_reason
 
 
@@ -68,6 +69,7 @@ class CheckReport:
     source_units_total: int
     text_records: int
     filled_records: int
+    complexity_budget: dict | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -225,7 +227,7 @@ def _state(core: CoreResult, findings: tuple[dict, ...]) -> str:
     if any(item['confidence'] == 'high' for item in findings):
         return 'FAIL'
     coverage = core.coverage or {}
-    if (findings or core.unknown_objects
+    if (findings or core.unknown_objects or core.complexity_budget is not None
             or coverage.get('ratio') is None or coverage.get('ratio', 0) < 0.90
             or coverage.get('unsupported_units', 0) > 0):
         return 'UNKNOWN'
@@ -233,11 +235,13 @@ def _state(core: CoreResult, findings: tuple[dict, ...]) -> str:
 
 
 def check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
-                 keep_pdf: str | Path | None = None) -> CheckReport:
+                 keep_pdf: str | Path | None = None,
+                 max_d3_work: int = DEFAULT_MAX_D3_WORK) -> CheckReport:
     """Capture, read and check one live Matplotlib Figure."""
+    validate_max_d3_work(max_d3_work)
     try:
         return _check_figure(fig, bbox_inches=bbox_inches, pad_inches=pad_inches,
-                             transparent=transparent, keep_pdf=keep_pdf)
+                             transparent=transparent, keep_pdf=keep_pdf, max_d3_work=max_d3_work)
     except CheckError:
         raise
     except (CaptureError, PdfReadError, AccountingError) as error:
@@ -246,7 +250,8 @@ def check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
 
 
 def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
-                  keep_pdf: str | Path | None = None) -> CheckReport:
+                  keep_pdf: str | Path | None = None,
+                  max_d3_work: int = DEFAULT_MAX_D3_WORK) -> CheckReport:
     captured = capture_pdf(fig, bbox_inches=bbox_inches, pad_inches=pad_inches,
                            transparent=transparent)
     if captured.origin_display is None:
@@ -275,9 +280,11 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
         core: CoreResult = check_core(
             records=tuple(collection.records), chars=snapshot.characters,
             fills=tuple(collection.fills), glyphs={}, transform=transform, page=page,
-            source_units_total=total, errors=tuple(errors))
+            source_units_total=total, errors=tuple(errors), max_d3_work=max_d3_work)
+        d3_skipped = core.complexity_budget is not None
         assessed = tuple(name for name in CHECKS_EVALUATED
-                         if not (paint_issue and name == 'D2_occluded_text'))
+                         if not (paint_issue and name == 'D2_occluded_text')
+                         and not (d3_skipped and name == 'D3_overlapping_text'))
         findings = tuple(item for item in core.to_dict()['findings']
                          if RULE_CLASSES[item['rule_id']] in assessed)
         return CheckReport(
@@ -291,7 +298,7 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
             page_size_pt=(page.x1, page.y1), input_sha256=captured.input_sha256,
             pdfium_version=snapshot.pdfium_version,
             source_units_total=total, text_records=len(collection.records),
-            filled_records=len(collection.fills))
+            filled_records=len(collection.fills), complexity_budget=core.complexity_budget)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

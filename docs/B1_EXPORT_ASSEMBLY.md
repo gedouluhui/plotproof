@@ -52,6 +52,56 @@ fail-closed decisions; it does not add a rule.
    assessed classes only. Hard limits (invalid geometry, ambiguous crop origin,
    non-rectangular clip, wrapped text) are still `ERROR`.
 
+## Fail-closed CLI and paired publication
+
+The CLI places loading, factory execution, checking, serialization and publication behind a
+structured error boundary. Exit 2 emits `{"status":"ERROR","error":{"code":"...","message":"..."}}`
+on stdout without tracebacks, arbitrary exception text or private absolute paths. User
+`SystemExit` is structured during import/factory/check execution; `KeyboardInterrupt` is not caught.
+User import/factory/check stdout and stderr are discarded at Python and OS-fd level, including inherited child handles. Safe `--json`/`--html` destinations receive
+the error JSON and a minimal escaped ERROR page as a pair when possible; preflight/argument
+failures remain stdout-only so they cannot overwrite a refused alias.
+
+Before loading/checking, all output destinations are preflighted. Symlinks, non-files, aliases
+of the input module (resolved paths and `samefile`, including hardlinks), and JSON/HTML aliases
+are refused, including ambiguous Windows trailing-dot/space/reserved components. Existing files require explicit `--force`. Backup names are reserved during preflight,
+so an output cannot collide with another output's recovery path. All report text is staged first;
+existing targets are copied to `<target>.plotproof-backup`, then atomically replaced per file in
+order. Ordinary publication failure rolls back all published targets. Successful rollback removes
+backups; rollback failure retains and reports only backups that still exist and raises `OUTPUT_ROLLBACK_FAILED`.
+This is recoverable ordinary-failure behavior, **not crash atomicity**. Demo preflights and stages
+both controls together, requires clean PASS plus clipped FAIL before publication, and uses the same force/backup/rollback mechanism.
+
+## D3 complexity budget and union geometry
+
+`check_figure` and pure `check_core` accept optional positive integer `max_d3_work`, default
+1,000,000; the CLI exposes `--max-d3-work`. Validation happens before capture/accounting.
+After alignment, `estimate_d3_work` computes in O(n + fills):
+
+```text
+pairs = n*(n-1)/2
+operand_work = (n-1)*sum(c_i)
+intersection_work = (sum(c_i)^2-sum(c_i^2))/2
+union_sort_work = (n-1)*sum(sort_work(c_i) + 2*sort_work(2*c_i))
+cut_union_work = pairs*(sort_work(max(c_i)^2) + 2*sort_work(2*max(c_i)^2))
+fill_work = pairs*(fill_count + sort_work(fill_count))
+estimated_work = pairs + operand_work + intersection_work + union_sort_work
+                 + cut_union_work + fill_work + 32*pairs
+```
+
+`c_i` is the aligned character-box count, or one for an unaligned source box. The estimate is a
+declared operation budget, not a runtime prediction. An estimate strictly greater than the limit
+skips the entire D3 pair loop and records components, pair count, limit, formula and reason in
+`complexity_budget`. Equality executes D3. D1/D2 results remain, D3 is removed from `assessed` and
+added to `not_assessed`, and `_state` returns UNKNOWN unless ERROR or a high-confidence FAIL
+correctly dominates. D4 remains not assessed because the assembly still collects no cmap evidence.
+
+`geometry.union_area` uses exact rational coordinate compression plus a range-add/covered-length segment tree,
+O(m log m). Rational coordinates prevent mixed-scale underflow and intermediate overflow; unrepresentable
+or underflow-to-zero nonzero area raises instead of returning false finite evidence.
+Independent integer/fractional cell oracles, duplicates, touching boxes, extreme finite coordinates,
+randomized inputs and an operation-count regression protect the replacement.
+
 ## What the assembly does not do
 
 - No font cmap collection, so D4 is never assessed. A report that says `PASS` therefore
@@ -72,5 +122,11 @@ core:
 - a figure without an Agg canvas raises `CheckError` instead of guessing;
 - the demo CLI writes both reports and returns 0.
 
-The full suite is 358 tests. None of this is a holdout result, and the holdout remains
-unopened.
+Task 4 adds `tests/test_cli_errors.py`, `tests/test_output_alias.py`,
+`tests/test_complexity_budget.py`, and independent geometry sweep regressions. These exercise the
+real CLI/publication/core paths; fault injection is limited to ordinary filesystem failures.
+The final 0.1.0a3 gate ran **432 tests with two Windows privilege skips**. The benchmark
+manifest passed with 228 samples (114 holdout), and the real demo returned clean `PASS` and
+clipped `FAIL` before publishing both reports. The suite includes strict CLI/publication,
+Windows alias, low-level output, complexity-budget and exact-geometry regressions. These are
+regression and fixture checks, not a holdout detector result; the holdout remains unopened.
