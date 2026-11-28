@@ -57,30 +57,36 @@ fail-closed decisions; it does not add a rule.
 The CLI places loading, factory execution, checking, serialization and publication behind a
 structured error boundary. Exit 2 emits `{"status":"ERROR","error":{"code":"...","message":"..."}}`
 on stdout without tracebacks, arbitrary exception text or private absolute paths. User
-`SystemExit` is structured during import/factory execution; `KeyboardInterrupt` is not caught.
-A safe `--json` destination receives the same error object when possible, and an error-output
-failure does not replace the original diagnostic.
+`SystemExit` is structured during import/factory/check execution; `KeyboardInterrupt` is not caught.
+User import/factory stdout and stderr are discarded. Safe `--json`/`--html` destinations receive
+the error JSON and a minimal escaped ERROR page as a pair when possible; preflight/argument
+failures remain stdout-only so they cannot overwrite a refused alias.
 
 Before loading/checking, all output destinations are preflighted. Symlinks, non-files, aliases
 of the input module (resolved paths and `samefile`, including hardlinks), and JSON/HTML aliases
-are refused. Existing files require explicit `--force`. All report text is staged first;
+are refused. Existing files require explicit `--force`. Backup names are reserved during preflight,
+so an output cannot collide with another output's recovery path. All report text is staged first;
 existing targets are copied to `<target>.plotproof-backup`, then atomically replaced per file in
 order. Ordinary publication failure rolls back all published targets. Successful rollback removes
-backups; rollback failure retains the named backups and raises `OUTPUT_ROLLBACK_FAILED`.
+backups; rollback failure retains and reports only backups that still exist and raises `OUTPUT_ROLLBACK_FAILED`.
 This is recoverable ordinary-failure behavior, **not crash atomicity**. Demo preflights and stages
-both controls together and uses the same force/backup/rollback mechanism.
+both controls together, requires clean PASS plus clipped FAIL before publication, and uses the same force/backup/rollback mechanism.
 
 ## D3 complexity budget and union geometry
 
 `check_figure` and pure `check_core` accept optional positive integer `max_d3_work`, default
 1,000,000; the CLI exposes `--max-d3-work`. Validation happens before capture/accounting.
-After alignment, `estimate_d3_work` computes in O(n):
+After alignment, `estimate_d3_work` computes in O(n + fills):
 
 ```text
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2-sum(c_i^2))/2
-estimated_work = pairs + operand_work + intersection_work + 32*pairs
+union_sort_work = (n-1)*sum(sort_work(c_i))
+cut_union_work = pairs*sort_work(max(c_i)^2)
+fill_work = pairs*(fill_count + sort_work(fill_count))
+estimated_work = pairs + operand_work + intersection_work + union_sort_work
+                 + cut_union_work + fill_work + 32*pairs
 ```
 
 `c_i` is the aligned character-box count, or one for an unaligned source box. The estimate is a
@@ -90,8 +96,10 @@ skips the entire D3 pair loop and records components, pair count, limit, formula
 added to `not_assessed`, and `_state` returns UNKNOWN unless ERROR or a high-confidence FAIL
 correctly dominates. D4 remains not assessed because the assembly still collects no cmap evidence.
 
-`geometry.union_area` now uses coordinate compression plus a range-add/covered-length segment tree,
+`geometry.union_area` uses coordinate compression plus a range-add/covered-length segment tree,
 O(m log m), with binary64 `fsum` strip integration. It does not rescan every rectangle per x strip.
+Extreme x/y axes are scaled independently before integration to avoid intermediate overflow, and
+unrepresentable true union area raises instead of returning nonfinite evidence.
 Independent integer/fractional cell oracles, duplicates, touching boxes, extreme finite coordinates,
 randomized inputs and an operation-count regression protect the replacement.
 

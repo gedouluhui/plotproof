@@ -3,8 +3,10 @@ import json
 from pathlib import Path
 
 import pytest
+from unittest.mock import patch
 
 from plotproof import cli
+from plotproof.export import CheckError
 
 
 def invoke(monkeypatch, capsys, module, *options):
@@ -57,7 +59,7 @@ def test_check_failure_has_stable_error(tmp_path, capsys, monkeypatch):
     module = tmp_path / 'figure.py'
     module.write_text('def figure():\n    return object()\n', encoding='utf-8')
     monkeypatch.setattr(cli, 'check_figure', lambda *a, **k: (_ for _ in ()).throw(
-        cli.CheckError('PRIVATE_USER_DETAIL')))
+        CheckError('PRIVATE_USER_DETAIL')))
     assert_error(invoke(None, capsys, module), 'CHECK_FAILED')
 
 
@@ -127,6 +129,89 @@ def test_error_report_exits_two_and_preserves_structured_evidence(tmp_path, caps
     monkeypatch.setattr(cli, 'check_figure', lambda *a, **k: error_report)
     assert cli.main(['check', str(module)]) == 2
     assert json.loads(capsys.readouterr().out)['status'] == 'ERROR'
+
+
+def test_alias_refusal_does_not_overwrite_the_aliased_file(tmp_path, capsys):
+    module = tmp_path / 'figure.py'
+    module.write_text('def figure(): pass\n', encoding='utf-8')
+    destination = tmp_path / 'report.json'
+    destination.write_text('original evidence', encoding='utf-8')
+    assert cli.main(['check', str(module), '--json', str(destination),
+                     '--html', str(destination), '--force']) == 2
+    assert destination.read_text(encoding='utf-8') == 'original evidence'
+    assert json.loads(capsys.readouterr().out)['error']['code'] == 'OUTPUT_ALIAS'
+
+
+def test_broken_stdout_does_not_prevent_safe_error_file(tmp_path):
+    destination = tmp_path / 'error.json'
+
+    class BrokenStdout:
+        def write(self, text):
+            raise BrokenPipeError('injected stdout failure')
+
+    with patch.object(cli.sys, 'stdout', BrokenStdout()):
+        assert cli.main(['check', str(tmp_path / 'missing.py'), '--json', str(destination)]) == 2
+    assert json.loads(destination.read_text(encoding='utf-8'))['error']['code'] == 'INPUT_NOT_FOUND'
+
+
+def test_user_print_cannot_corrupt_or_leak_structured_error(tmp_path, capsys):
+    module = tmp_path / 'figure.py'
+    module.write_text('print("PRIVATE_USER_DETAIL")\nraise RuntimeError("PRIVATE_USER_DETAIL")\n',
+                      encoding='utf-8')
+    payload = invoke(None, capsys, module)
+    assert_error(payload, 'IMPORT_FAILED')
+
+
+def test_argparse_failure_is_structured(capsys):
+    assert cli.main(['check']) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload['status'] == 'ERROR'
+    assert payload['error']['code'] == 'INVALID_ARGUMENTS'
+
+
+def test_system_exit_during_check_is_structured(tmp_path, capsys, monkeypatch):
+    module = tmp_path / 'figure.py'
+    module.write_text('def figure(): pass\n', encoding='utf-8')
+    monkeypatch.setattr(cli, 'check_figure', lambda *a, **k: (_ for _ in ()).throw(SystemExit(7)))
+    assert_error(invoke(None, capsys, module), 'CHECK_FAILED')
+
+
+def test_forced_precheck_error_updates_both_paired_outputs(tmp_path, capsys):
+    json_path = tmp_path / 'report.json'
+    html_path = tmp_path / 'report.html'
+    json_path.write_text('{"state":"PASS"}', encoding='utf-8')
+    html_path.write_text('<p>PASS</p>', encoding='utf-8')
+    assert cli.main(['check', str(tmp_path / 'missing.py'), '--json', str(json_path),
+                     '--html', str(html_path), '--force']) == 2
+    assert json.loads(json_path.read_text(encoding='utf-8'))['status'] == 'ERROR'
+    assert 'ERROR' in html_path.read_text(encoding='utf-8')
+    assert 'PASS' not in html_path.read_text(encoding='utf-8')
+    json.loads(capsys.readouterr().out)
+
+
+def test_html_only_publication_failure_emits_only_error(tmp_path, capsys, monkeypatch):
+    module = tmp_path / 'figure.py'
+    module.write_text('def figure(): pass\n', encoding='utf-8')
+    monkeypatch.setattr(cli, 'check_figure', lambda *a, **k: __import__('types').SimpleNamespace(
+        state='PASS', to_dict=lambda: {'state': 'PASS'}))
+    monkeypatch.setattr(cli, 'render_html', lambda report: '<p>PASS</p>')
+    monkeypatch.setattr(cli, '_publish_texts', lambda *a, **k: (_ for _ in ()).throw(OSError('injected')))
+    assert cli.main(['check', str(module), '--html', str(tmp_path / 'report.html')]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload['status'] == 'ERROR'
+    assert payload['error']['code'] == 'OUTPUT_FAILED'
+
+
+def test_demo_controls_must_be_clean_pass_and_clipped_fail(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, '_demo_figure', lambda deliberate: 'clipped' if deliberate else 'clean')
+    monkeypatch.setattr(cli, 'render_html', lambda report: '<p>' + report.state + '</p>')
+    states = {'clean': 'ERROR', 'clipped': 'FAIL'}
+    monkeypatch.setattr(cli, 'check_figure', lambda fig, **kwargs: __import__('types').SimpleNamespace(
+        state=states[fig], to_dict=lambda: {'state': states[fig]}))
+    output = tmp_path / 'demo'
+    assert cli.main(['demo', '--output', str(output)]) == 2
+    assert json.loads(capsys.readouterr().out)['error']['code'] == 'CHECK_FAILED'
+    assert not output.exists()
 
 
 def test_keyboard_interrupt_is_not_converted(tmp_path):

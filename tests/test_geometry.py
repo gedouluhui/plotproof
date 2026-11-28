@@ -132,6 +132,26 @@ def test_extreme_finite_boxes_do_not_overflow_iou_or_invent_clipping():
     assert g.boundary_evidence(g.Rect(0, 0, 5e-324, 1), g.Rect(0, 0, 10, 10)) is None
 
 
+def test_union_handles_separated_coordinates_without_inf_times_zero():
+    g = geometry()
+    boxes = [g.Rect(-1e308, 0, -9e307, 1), g.Rect(9e307, 0, 1e308, 1)]
+    assert g.union_area(boxes) == pytest.approx(2e307)
+
+
+def test_union_handles_aggregate_length_overflow_without_nonfinite_result():
+    g = geometry()
+    boxes = [g.Rect(0, -1.7e308, 1e-308, -1e307),
+             g.Rect(0, 1e307, 1e-308, 1.7e308)]
+    assert g.union_area(boxes) == pytest.approx(3.2)
+
+
+def test_union_rejects_unrepresentable_total_area_instead_of_returning_infinity():
+    g = geometry()
+    boxes = [g.Rect(-1e154, -1e154, 0, 0), g.Rect(0, 0, 1e154, 1e154)]
+    with pytest.raises(ValueError):
+        g.union_area(boxes)
+
+
 def test_transform_plain_tight_and_page_pullback():
     g = geometry()
     plain = g.Transform(100, 0, 0)

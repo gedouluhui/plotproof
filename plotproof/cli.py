@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
+from html import escape
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
@@ -10,8 +12,21 @@ import shutil
 import sys
 import tempfile
 
-from .export import CheckReport, check_figure, render_html
+from .export import CheckError, CheckReport, check_figure, render_html
 from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
+
+
+class StructuredParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError('invalid command line')
+
+
+class _DiscardOutput:
+    def write(self, text):
+        return len(text)
+
+    def flush(self):
+        return None
 
 
 class OutputError(ValueError):
@@ -24,8 +39,11 @@ class OutputError(ValueError):
         super().__init__(message)
 
 
-def _error_payload(code: str, message: str) -> dict:
-    return {'status': 'ERROR', 'error': {'code': code, 'message': message}}
+def _error_payload(code: str, message: str, recovery_backups=()) -> dict:
+    error = {'code': code, 'message': message}
+    if recovery_backups:
+        error['recovery_backups'] = list(recovery_backups)
+    return {'status': 'ERROR', 'error': error}
 
 
 def _same_file(left: Path, right: Path) -> bool:
@@ -50,6 +68,14 @@ def _preflight(json_path: str | None, html_path: str | None, *,
             raise OutputError('OUTPUT_NOT_FILE', 'Output destinations must be regular files.')
         destinations.append(resolved)
     source = Path(input_path).resolve() if input_path is not None else None
+    for path in destinations:
+        if path is None:
+            continue
+        if path.parent.exists() and not path.parent.is_dir():
+            raise OutputError('OUTPUT_PARENT', 'Output parent must be a directory.')
+        backup = path.with_name(path.name + '.plotproof-backup')
+        if backup in destinations or backup == source or backup.exists() or backup.is_symlink():
+            raise OutputError('OUTPUT_BACKUP_EXISTS', 'A named recovery backup already exists or collides with an output.')
     for path in destinations:
         if path is None:
             continue
@@ -86,8 +112,14 @@ def _publish_texts(items: list[tuple[Path, str]]) -> None:
             fd, name = tempfile.mkstemp(prefix='.' + path.name + '.', suffix='.tmp', dir=path.parent)
             temporary = Path(name)
             staged.append((path, temporary))
-            with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
-                handle.write(text)
+            try:
+                handle = os.fdopen(fd, 'w', encoding='utf-8', newline='\n')
+                fd = None
+                with handle:
+                    handle.write(text)
+            finally:
+                if fd is not None:
+                    os.close(fd)
         for path, _ in staged:
             if path.exists():
                 backup = path.with_name(path.name + '.plotproof-backup')
@@ -99,19 +131,24 @@ def _publish_texts(items: list[tuple[Path, str]]) -> None:
             os.replace(temporary, path)
             published.append(path)
     except Exception as error:
+        for path in list(backups):
+            if path not in published:
+                _remove_quietly(backups.pop(path))
         rollback_failed = []
         for path in reversed(published):
             try:
                 if path in backups:
                     os.replace(backups[path], path)
+                    backups.pop(path, None)
                 else:
                     path.unlink(missing_ok=True)
             except Exception:
                 rollback_failed.append(path)
         if rollback_failed:
+            remaining = tuple(backup.name for backup in backups.values() if backup.exists())
             raise OutputError('OUTPUT_ROLLBACK_FAILED',
                               'Publication and rollback failed; recover from the named backups.',
-                              tuple(backup.name for backup in backups.values())) from None
+                              remaining) from None
         for backup in backups.values():
             _remove_quietly(backup)
         if isinstance(error, OutputError):
@@ -128,16 +165,16 @@ def _save(report: CheckReport, json_path: str | None, html_path: str | None, *,
           force: bool = False, input_path: str | Path | None = None) -> None:
     json_target, html_target = _preflight(json_path, html_path, force=force, input_path=input_path)
     try:
-        payload = json.dumps(report.to_dict(), indent=2, sort_keys=True) + '\n'
+        payload = json.dumps(report.to_dict(), indent=2, sort_keys=True, allow_nan=False) + '\n'
         html = render_html(report) if html_target is not None else None
     except Exception:
         raise OutputError('OUTPUT_SERIALIZATION_FAILED', 'Report serialization failed; no output was published.') from None
-    if json_target is None:
-        sys.stdout.write(payload)
     items = [] if json_target is None else [(json_target, payload)]
     if html_target is not None:
         items.append((html_target, html))
     _publish_texts(items)
+    if json_target is None:
+        sys.stdout.write(payload)
 
 
 def _load_figure(module_path: str, factory: str):
@@ -149,13 +186,15 @@ def _load_figure(module_path: str, factory: str):
         raise ImportError
     module = module_from_spec(spec)
     try:
-        spec.loader.exec_module(module)
+        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+            spec.loader.exec_module(module)
     except SystemExit:
         raise
     except Exception:
         raise ImportError from None
     try:
-        build = getattr(module, factory, None)
+        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+            build = getattr(module, factory, None)
     except SystemExit:
         raise
     except Exception:
@@ -163,24 +202,41 @@ def _load_figure(module_path: str, factory: str):
     if not callable(build):
         raise LookupError
     try:
-        return build()
+        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+            return build()
     except SystemExit:
         raise RuntimeError from None
     except Exception:
         raise RuntimeError from None
 
 
-def _emit_error(code: str, message: str, json_path: str | None, *,
-                force: bool = False, input_path: str | Path | None = None) -> None:
-    payload = _error_payload(code, message)
-    text = json.dumps(payload, indent=2, sort_keys=True) + '\n'
-    sys.stdout.write(text)
-    if json_path:
+def _error_html(payload):
+    error = payload['error']
+    return ('<!doctype html><html lang="en"><meta charset="utf-8"><title>PlotProof error</title>'
+            '<h1>ERROR</h1><p><code>' + escape(error['code']) + '</code> ' +
+            escape(error['message']) + '</p></html>\n')
+
+
+def _emit_error(code: str, message: str, json_path: str | None, html_path: str | None = None, *,
+                force: bool = False, input_path: str | Path | None = None,
+                recovery_backups=()) -> None:
+    payload = _error_payload(code, message, recovery_backups)
+    text = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + '\n'
+    if json_path or html_path:
         try:
-            target, _ = _preflight(json_path, None, force=force, input_path=input_path)
-            _publish_texts([(target, text)])
+            json_target, html_target = _preflight(json_path, html_path, force=force, input_path=input_path)
+            items = []
+            if json_target is not None:
+                items.append((json_target, text))
+            if html_target is not None:
+                items.append((html_target, _error_html(payload)))
+            _publish_texts(items)
         except Exception:
             pass
+    try:
+        sys.stdout.write(text)
+    except OSError:
+        pass
 
 
 def _demo_figure(deliberate: bool):
@@ -205,54 +261,61 @@ def _check_command(args) -> int:
         validate_max_d3_work(args.max_d3_work)
         _preflight(args.json_path, args.html_path, force=args.force, input_path=args.module)
     except OutputError as error:
-        _emit_error(error.code, error.message, args.json_path, force=args.force, input_path=args.module)
+        _emit_error(error.code, error.message, None)
         return 2
     except ValueError:
-        _emit_error('INVALID_BUDGET', '--max-d3-work must be a positive integer.', args.json_path,
-                    force=args.force, input_path=args.module)
+        _emit_error('INVALID_BUDGET', '--max-d3-work must be a positive integer.', None)
         return 2
     except OSError:
-        _emit_error('OUTPUT_FAILED', 'Output destinations could not be preflighted.', args.json_path,
-                    force=args.force, input_path=args.module)
+        _emit_error('OUTPUT_FAILED', 'Output destinations could not be preflighted.', None)
         return 2
     try:
         fig = _load_figure(args.module, args.factory)
     except FileNotFoundError:
-        _emit_error('INPUT_NOT_FOUND', 'The input module does not exist.', args.json_path,
+        _emit_error('INPUT_NOT_FOUND', 'The input module does not exist.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     except OSError:
-        _emit_error('INPUT_LOAD_FAILED', 'The input module could not be read.', args.json_path,
+        _emit_error('INPUT_LOAD_FAILED', 'The input module could not be read.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     except LookupError:
         _emit_error('FACTORY_NOT_FOUND', 'The input module has no callable with the requested factory name.',
-                    args.json_path, force=args.force, input_path=args.module)
+                    args.json_path, args.html_path, force=args.force, input_path=args.module)
         return 2
     except ImportError:
-        _emit_error('IMPORT_FAILED', 'The input module could not be imported.', args.json_path,
+        _emit_error('IMPORT_FAILED', 'The input module could not be imported.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     except SystemExit:
-        _emit_error('IMPORT_FAILED', 'The input module exited during import.', args.json_path,
+        _emit_error('IMPORT_FAILED', 'The input module exited during import.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     except RuntimeError:
-        _emit_error('FACTORY_FAILED', 'The figure factory failed.', args.json_path,
+        _emit_error('FACTORY_FAILED', 'The figure factory failed.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     try:
-        report = check_figure(fig, max_d3_work=args.max_d3_work)
+        with redirect_stdout(_DiscardOutput()), redirect_stderr(_DiscardOutput()):
+            report = check_figure(fig, max_d3_work=args.max_d3_work)
+    except SystemExit:
+        _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path, args.html_path,
+                    force=args.force, input_path=args.module)
+        return 2
     except Exception:
-        _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path,
+        _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path, args.html_path,
                     force=args.force, input_path=args.module)
         return 2
     try:
         _save(report, args.json_path, args.html_path, force=args.force, input_path=args.module)
     except OutputError as error:
-        destination = args.json_path if error.code == 'OUTPUT_SERIALIZATION_FAILED' else None
-        _emit_error(error.code, error.message, destination,
-                    force=args.force, input_path=args.module)
+        if error.code == 'OUTPUT_SERIALIZATION_FAILED':
+            _emit_error(error.code, error.message, args.json_path, args.html_path,
+                        force=args.force, input_path=args.module,
+                        recovery_backups=error.recovery_backups)
+        else:
+            _emit_error(error.code, error.message, None,
+                        recovery_backups=error.recovery_backups)
         return 2
     except Exception:
         _emit_error('OUTPUT_FAILED', 'Report publication failed.', None)
@@ -282,8 +345,14 @@ def _demo_command(args) -> int:
     try:
         reports = [(name, check_figure(_demo_figure(deliberate)))
                    for name, deliberate in (('clean', False), ('clipped', True))]
+    except SystemExit:
+        _emit_error('CHECK_FAILED', 'Demo figure checking failed.', None)
+        return 2
     except Exception:
         _emit_error('CHECK_FAILED', 'Demo figure checking failed.', None)
+        return 2
+    if reports[0][1].state != 'PASS' or reports[1][1].state != 'FAIL':
+        _emit_error('CHECK_FAILED', 'Demo clean/clipped controls did not produce their required states.', None)
         return 2
     try:
         # Stage both controls before publishing either, so serialization cannot
@@ -291,7 +360,7 @@ def _demo_command(args) -> int:
         staged = []
         for name, report in reports:
             staged.append((output / (name + '.json'),
-                           json.dumps(report.to_dict(), indent=2, sort_keys=True) + '\n'))
+                           json.dumps(report.to_dict(), indent=2, sort_keys=True, allow_nan=False) + '\n'))
             staged.append((output / (name + '.html'), render_html(report)))
         _publish_texts(staged)
     except OutputError as error:
@@ -302,14 +371,11 @@ def _demo_command(args) -> int:
         return 2
     for name, report in reports:
         print('%s: %s' % (name, report.state))
-    if reports[1][1].state != 'FAIL':
-        _emit_error('CHECK_FAILED', 'The deliberate demo sample did not produce a finding.', None)
-        return 1
     return 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog='plotproof',
+    parser = StructuredParser(prog='plotproof',
                                      description='Source-assisted export evidence for Matplotlib figures.')
     sub = parser.add_subparsers(dest='command', required=True)
     demo = sub.add_parser('demo', help='run a clean and a deliberately clipped sample')
@@ -323,5 +389,11 @@ def main(argv=None) -> int:
     check.add_argument('--force', action='store_true', help='replace existing reports explicitly')
     check.add_argument('--max-d3-work', default=DEFAULT_MAX_D3_WORK,
                        help='positive declared D3 operation budget (default: %(default)s)')
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except ValueError:
+        _emit_error('INVALID_ARGUMENTS', 'The command line is invalid.', None)
+        return 2
+    except SystemExit as exc:
+        return int(exc.code or 0)
     return _demo_command(args) if args.command == 'demo' else _check_command(args)

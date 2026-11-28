@@ -17,10 +17,10 @@ def facts(count):
     return records, chars
 
 
-def core(count, budget):
+def core(count, budget, fills=()):
     records, chars = facts(count)
     return module('core').check_core(
-        records=records, chars=chars, fills=(), glyphs={},
+        records=records, chars=chars, fills=fills, glyphs={},
         transform=Transform(72, 0, 0), page=Rect(0, 0, 1000, 1000),
         source_units_total=count, max_d3_work=budget)
 
@@ -53,8 +53,33 @@ def test_estimate_has_transparent_closed_form_components():
     assert estimate['pair_count'] == 6
     assert estimate['operand_work'] == 12
     assert estimate['intersection_work'] == 6
-    assert estimate['fixed_overhead'] == 32
-    assert estimate['estimated_work'] == 216
+    assert estimate['union_sort_work'] == 12
+    assert estimate['cut_union_work'] == 6
+    assert estimate['fill_work'] == 0
+    assert estimate['fixed_overhead'] == 192
+    assert estimate['estimated_work'] == 234
+
+
+def test_fill_scans_are_included_in_d3_budget(monkeypatch):
+    fills = tuple(module('occlusion').FilledRecord(
+        source_object_id=10_000 + i, box_pdf=Rect(0, 0, 1, 1), artist_class='Patch',
+        path_kind='axis_aligned_rectangle', path_is_concave=False, fancybox=None,
+        facecolor_alpha=1.0, artist_alpha=1.0, paint_order=i, filled_area=1.0,
+        owner_unit_id=None, image_opacity=None) for i in range(2_000))
+    records, chars = facts(2)
+    alignment = module('alignment').align_units(
+        module('units').enumerate_units(records, Transform(72, 0, 0), Rect(0, 0, 1000, 1000), 2), chars, {})
+    estimate = rules.estimate_d3_work(alignment, fills)
+    assert estimate['fill_count'] == 2_000
+    assert estimate['estimated_work'] > 36
+
+    def forbidden(*args):
+        pytest.fail('fill-heavy D3 must be skipped when its declared budget is exceeded')
+
+    monkeypatch.setattr(rules, '_d3', forbidden)
+    result = core(2, 36, fills)
+    assert result.overall_state == 'UNKNOWN'
+    assert result.complexity_budget['skipped'] is True
 
 
 def test_budget_boundary_is_inclusive_and_normal_budget_preserves_findings():

@@ -125,6 +125,7 @@ def test_rollback_attempts_second_restore_after_first_restore_fails(tmp_path, mo
     assert caught.value.code == 'OUTPUT_ROLLBACK_FAILED'
     assert first.read_text(encoding='utf-8') == 'old first.json'
     assert third.read_text(encoding='utf-8') == 'old third.json'
+    assert caught.value.recovery_backups == ('second.json.plotproof-backup',)
 
 
 def test_rollback_failure_retains_named_recovery_backups(tmp_path, monkeypatch):
@@ -143,9 +144,45 @@ def test_rollback_failure_retains_named_recovery_backups(tmp_path, monkeypatch):
     with pytest.raises(cli.OutputError) as caught:
         cli._save(report(), str(json_path), str(html_path), force=True)
     assert caught.value.code == 'OUTPUT_ROLLBACK_FAILED'
-    assert set(caught.value.recovery_backups) == {'report.json.plotproof-backup', 'report.html.plotproof-backup'}
+    assert set(caught.value.recovery_backups) == {'report.json.plotproof-backup'}
     assert (tmp_path / 'report.json.plotproof-backup').read_text(encoding='utf-8') == 'old json'
-    assert (tmp_path / 'report.html.plotproof-backup').read_text(encoding='utf-8') == 'old html'
+    assert not (tmp_path / 'report.html.plotproof-backup').exists()
+
+
+def test_backup_name_collision_is_refused_before_publication(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, 'render_html', lambda report: '<p>new</p>\n')
+    json_path = tmp_path / 'report.json'
+    html_path = tmp_path / 'report.json.plotproof-backup'
+    json_path.write_text('old json', encoding='utf-8')
+    with pytest.raises(cli.OutputError) as caught:
+        cli._save(report(), str(json_path), str(html_path), force=True)
+    assert caught.value.code == 'OUTPUT_BACKUP_EXISTS'
+    assert json_path.read_text(encoding='utf-8') == 'old json'
+    assert not html_path.exists()
+
+
+def test_fdopen_failure_closes_descriptor_and_leaves_no_temporary(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, 'render_html', lambda report: '<p>new</p>\n')
+    destination = tmp_path / 'report.json'
+
+    def fail_fdopen(*args, **kwargs):
+        raise OSError('injected fdopen failure')
+
+    monkeypatch.setattr(cli.os, 'fdopen', fail_fdopen)
+    with pytest.raises(cli.OutputError):
+        cli._save(report(), str(destination), None)
+    assert not destination.exists()
+    assert not list(tmp_path.glob('*.tmp'))
+
+
+def test_regular_file_parent_is_rejected_before_factory(tmp_path, capsys):
+    parent = tmp_path / 'not-a-directory'
+    parent.write_text('keep', encoding='utf-8')
+    module = tmp_path / 'figure.py'
+    module.write_text('def figure():\n    raise RuntimeError("must not run")\n', encoding='utf-8')
+    assert cli.main(['check', str(module), '--json', str(parent / 'report.json')]) == 2
+    assert json.loads(capsys.readouterr().out)['status'] == 'ERROR'
+    assert parent.read_text(encoding='utf-8') == 'keep'
 
 
 def test_serialization_failure_publishes_nothing(tmp_path, monkeypatch):

@@ -83,11 +83,10 @@ def figure():
 ```
 
 Existing JSON/HTML files are refused unless `--force` is supplied. Destinations are
-preflighted before the figure module runs: symlinks, non-files, input-module aliases
-(including hardlinks), and JSON/HTML aliases are rejected. Report text is staged before
-publication. Existing targets are backed up as `<target>.plotproof-backup`, then replaced
-in order; an ordinary publication failure rolls back both files. If rollback also fails,
-the named backups are retained for manual recovery. This is **not crash atomicity**: a
+preflighted before the figure module runs: symlinks, non-files/non-directory parents, input-module aliases
+(including hardlinks), JSON/HTML aliases, and collisions with `<target>.plotproof-backup` are rejected. Report text is staged before
+publication. Existing targets are backed up, then replaced in order; an ordinary publication failure rolls back both files. If rollback also fails,
+only the recovery backups that still exist are retained and reported for manual recovery. This is **not crash atomicity**: a
 process or power loss can leave a mixed pair. The demo uses the same policy and also
 requires `--force` to replace old evidence.
 
@@ -103,11 +102,11 @@ to stdout, without a traceback or private exception/path details:
 }
 ```
 
-When `--json` is a safe destination, the same error object is published there. A failed
-error-publication attempt never hides the original error. `KeyboardInterrupt` is not
+When `--json` or `--html` names a safe destination, the error object (and a minimal escaped ERROR page) is published as a pair when possible. A failed
+error-publication attempt never hides the original error. Preflight/argument failures are stdout-only, so an alias refusal cannot overwrite the file it refused. User import/factory stdout and stderr are discarded to keep diagnostics parseable. `KeyboardInterrupt` is not
 converted. Other stable codes include `FACTORY_NOT_FOUND`, `FACTORY_FAILED`,
-`IMPORT_FAILED`, `CHECK_FAILED`, `INVALID_BUDGET`, `OUTPUT_EXISTS`, `OUTPUT_ALIAS`,
-`INPUT_ALIAS`, `OUTPUT_SYMLINK`, `OUTPUT_PUBLISH_FAILED` and
+`IMPORT_FAILED`, `CHECK_FAILED`, `INVALID_ARGUMENTS`, `INVALID_BUDGET`, `OUTPUT_EXISTS`, `OUTPUT_ALIAS`,
+`INPUT_ALIAS`, `OUTPUT_SYMLINK`, `OUTPUT_BACKUP_EXISTS`, `OUTPUT_PUBLISH_FAILED` and
 `OUTPUT_ROLLBACK_FAILED`.
 
 The library form is the same call:
@@ -144,13 +143,17 @@ Every report states the classes it assessed and why the others were skipped:
 
 `check_figure(..., max_d3_work=N)` and `check --max-d3-work N` accept a positive integer;
 the finite default is 1,000,000 declared operations. After alignment, PlotProof estimates
-all supported-unit pair work in O(n):
+all supported-unit pair work in O(n + fills):
 
 ```text
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2 - sum(c_i^2))/2
-estimated_work = pairs + operand_work + intersection_work + 32*pairs
+union_sort_work = (n-1)*sum(sort_work(c_i))
+cut_union_work = pairs*sort_work(max(c_i)^2)
+fill_work = pairs*(fill_count + sort_work(fill_count))
+estimated_work = pairs + operand_work + intersection_work + union_sort_work
+                 + cut_union_work + fill_work + 32*pairs
 ```
 
 Here `c_i` is the aligned character-box count (or one source box when unaligned). This is
@@ -163,7 +166,10 @@ pair count, limit, formula and `skipped: true`, and the state becomes `UNKNOWN` 
 existing `ERROR` or high-confidence `FAIL` correctly dominates. The boundary is inclusive.
 
 Rectangle unions use an exact coordinate-compressed segment-tree sweep, O(m log m), rather
-than rescanning every box for every x strip.
+than rescanning every box for every x strip. Extreme coordinate axes are scaled independently
+before integration to avoid intermediate `inf * 0` or aggregate-length overflow; a true union
+area that cannot be represented as a finite float raises `ValueError` instead of emitting
+`NaN`/`Infinity` evidence.
 
 **`PASS` means "no supported defect was found with sufficient coverage in the assessed
 classes".** It is not a statement that the figure is correct, and it is not a benchmark
