@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import shutil
+import stat
 import sys
 import tempfile
 
@@ -113,12 +114,26 @@ def _preflight(json_path: str | None, html_path: str | None, *,
 def _remove_quietly(path: Path) -> None:
     try:
         path.unlink(missing_ok=True)
-    except OSError:
+    except BaseException:
         # Recovery/cleanup must not turn committed reports into a failed run.
         pass
 
 
-def _publish_texts(items: list[tuple[Path, str]]) -> None:
+def _output_identity(path: Path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise OutputError('OUTPUT_CONFLICT', 'Output destination changed to a non-regular file.')
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _expected_identities(items):
+    return {path: _output_identity(path) for path, _ in items}
+
+
+def _publish_texts(items: list[tuple[Path, str]], expected=None) -> None:
     """Publish in order with named backups and best-effort ordinary-failure rollback.
 
     This is not crash atomicity: a process/power loss between replacements can
@@ -142,11 +157,17 @@ def _publish_texts(items: list[tuple[Path, str]]) -> None:
                 if fd is not None:
                     os.close(fd)
         for path, _ in staged:
+            if expected is not None and _output_identity(path) != expected.get(path):
+                raise OutputError('OUTPUT_CONFLICT', 'Output destination changed after preflight.')
             if path.exists():
                 backup = path.with_name(path.name + '.plotproof-backup')
                 if backup.exists() or backup.is_symlink():
                     raise OutputError('OUTPUT_BACKUP_EXISTS', 'A named recovery backup already exists.')
-                shutil.copy2(path, backup)
+                try:
+                    shutil.copy2(path, backup)
+                except BaseException:
+                    _remove_quietly(backup)
+                    raise
                 backups[path] = backup
         for path, temporary in staged:
             os.replace(temporary, path)
@@ -185,8 +206,10 @@ def _publish_texts(items: list[tuple[Path, str]]) -> None:
 
 
 def _save(report: CheckReport, json_path: str | None, html_path: str | None, *,
-          force: bool = False, input_path: str | Path | None = None) -> None:
+          force: bool = False, input_path: str | Path | None = None, expected=None) -> None:
     json_target, html_target = _preflight(json_path, html_path, force=force, input_path=input_path)
+    if expected is None:
+        expected = _expected_identities([(path, '') for path in (json_target, html_target) if path is not None])
     try:
         payload = json.dumps(report.to_dict(), indent=2, sort_keys=True, allow_nan=False) + '\n'
         html = render_html(report) if html_target is not None else None
@@ -195,7 +218,7 @@ def _save(report: CheckReport, json_path: str | None, html_path: str | None, *,
     items = [] if json_target is None else [(json_target, payload)]
     if html_target is not None:
         items.append((html_target, html))
-    _publish_texts(items)
+    _publish_texts(items, expected)
     if json_target is None:
         sys.stdout.write(payload)
 
@@ -242,7 +265,7 @@ def _error_html(payload):
 
 def _emit_error(code: str, message: str, json_path: str | None, html_path: str | None = None, *,
                 force: bool = False, input_path: str | Path | None = None,
-                recovery_backups=()) -> None:
+                recovery_backups=(), expected=None) -> None:
     payload = _error_payload(code, message, recovery_backups)
     text = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + '\n'
     if json_path or html_path:
@@ -253,7 +276,7 @@ def _emit_error(code: str, message: str, json_path: str | None, html_path: str |
                 items.append((json_target, text))
             if html_target is not None:
                 items.append((html_target, _error_html(payload)))
-            _publish_texts(items)
+            _publish_texts(items, _expected_identities(items) if expected is None else expected)
         except OutputError as publication_error:
             if publication_error.recovery_backups:
                 payload = _error_payload(code, message, publication_error.recovery_backups)
@@ -286,7 +309,10 @@ def _check_command(args) -> int:
     try:
         args.max_d3_work = int(args.max_d3_work)
         validate_max_d3_work(args.max_d3_work)
-        _preflight(args.json_path, args.html_path, force=args.force, input_path=args.module)
+        json_target, html_target = _preflight(args.json_path, args.html_path,
+                                              force=args.force, input_path=args.module)
+        expected = _expected_identities([(path, '') for path in (json_target, html_target)
+                                         if path is not None])
     except OutputError as error:
         _emit_error(error.code, error.message, None)
         return 2
@@ -296,50 +322,47 @@ def _check_command(args) -> int:
     except OSError:
         _emit_error('OUTPUT_FAILED', 'Output destinations could not be preflighted.', None)
         return 2
+
+    def emit(code, message, recovery=()):
+        _emit_error(code, message, args.json_path, args.html_path,
+                    force=args.force, input_path=args.module,
+                    recovery_backups=recovery, expected=expected)
+
     try:
         fig = _load_figure(args.module, args.factory)
     except FileNotFoundError:
-        _emit_error('INPUT_NOT_FOUND', 'The input module does not exist.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('INPUT_NOT_FOUND', 'The input module does not exist.')
         return 2
     except OSError:
-        _emit_error('INPUT_LOAD_FAILED', 'The input module could not be read.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('INPUT_LOAD_FAILED', 'The input module could not be read.')
         return 2
     except LookupError:
-        _emit_error('FACTORY_NOT_FOUND', 'The input module has no callable with the requested factory name.',
-                    args.json_path, args.html_path, force=args.force, input_path=args.module)
+        emit('FACTORY_NOT_FOUND', 'The input module has no callable with the requested factory name.')
         return 2
     except ImportError:
-        _emit_error('IMPORT_FAILED', 'The input module could not be imported.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('IMPORT_FAILED', 'The input module could not be imported.')
         return 2
     except SystemExit:
-        _emit_error('IMPORT_FAILED', 'The input module exited during import.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('IMPORT_FAILED', 'The input module exited during import.')
         return 2
     except RuntimeError:
-        _emit_error('FACTORY_FAILED', 'The figure factory failed.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('FACTORY_FAILED', 'The figure factory failed.')
         return 2
     try:
         with _quiet_user_output():
             report = check_figure(fig, max_d3_work=args.max_d3_work)
     except SystemExit:
-        _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('CHECK_FAILED', 'Figure checking failed.')
         return 2
     except Exception:
-        _emit_error('CHECK_FAILED', 'Figure checking failed.', args.json_path, args.html_path,
-                    force=args.force, input_path=args.module)
+        emit('CHECK_FAILED', 'Figure checking failed.')
         return 2
     try:
-        _save(report, args.json_path, args.html_path, force=args.force, input_path=args.module)
+        _save(report, args.json_path, args.html_path, force=args.force,
+              input_path=args.module, expected=expected)
     except OutputError as error:
         if error.code == 'OUTPUT_SERIALIZATION_FAILED':
-            _emit_error(error.code, error.message, args.json_path, args.html_path,
-                        force=args.force, input_path=args.module,
-                        recovery_backups=error.recovery_backups)
+            emit(error.code, error.message, error.recovery_backups)
         else:
             _emit_error(error.code, error.message, None,
                         recovery_backups=error.recovery_backups)
@@ -353,7 +376,7 @@ def _check_command(args) -> int:
 
 
 def _demo_command(args) -> int:
-    output = Path(args.output)
+    output = Path(args.output).resolve()
     destinations = []
     try:
         for name in ('clean', 'clipped'):
@@ -369,6 +392,7 @@ def _demo_command(args) -> int:
     except OSError:
         _emit_error('OUTPUT_FAILED', 'Demo destinations could not be preflighted.', None)
         return 2
+    expected = _expected_identities([(path, '') for path in destinations])
     try:
         reports = [(name, check_figure(_demo_figure(deliberate)))
                    for name, deliberate in (('clean', False), ('clipped', True))]
@@ -389,7 +413,7 @@ def _demo_command(args) -> int:
             staged.append((output / (name + '.json'),
                            json.dumps(report.to_dict(), indent=2, sort_keys=True, allow_nan=False) + '\n'))
             staged.append((output / (name + '.html'), render_html(report)))
-        _publish_texts(staged)
+        _publish_texts(staged, expected)
     except OutputError as error:
         _emit_error(error.code, error.message, None,
                     recovery_backups=error.recovery_backups)

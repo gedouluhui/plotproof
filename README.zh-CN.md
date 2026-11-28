@@ -53,8 +53,8 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2-sum(c_i^2))/2
-union_sort_work = 3*(n-1)*sum(sort_work(c_i))
-cut_union_work = 3*pairs*sort_work(max(c_i)^2)
+union_sort_work = (n-1)*sum(sort_work(c_i) + 2*sort_work(2*c_i))
+cut_union_work = pairs*(sort_work(max(c_i)^2) + 2*sort_work(2*max(c_i)^2))
 fill_work = pairs*(fill_count + sort_work(fill_count))
 estimated_work = pairs + operand_work + intersection_work + union_sort_work
                  + cut_union_work + fill_work + 32*pairs
@@ -71,7 +71,7 @@ estimated_work = pairs + operand_work + intersection_work + union_sort_work
 证据包括完整 pytest 测试，覆盖确定性核心、受限 PDF 读取器、CA1 采集、结构化 CLI、安全发布、复杂度预算和端到端装配。没有保留集结果、准确率数字或字体 cmap 证据，D4_missing_glyph 未评估。PASS 仅表示在已评估类别中且覆盖足够时未发现受支持的缺陷。
 
 ### 支持状态
-版本 0.1.0a2 是面向 Python 3.12 和 Matplotlib 3.10.8 的 B1 工程预览。PDF worker 路径仅在 Windows 上验证。它不是认证检测器，也没有准确率声明。维护为尽力而为，不提供 SLA。
+版本 0.1.0a3 是面向 Python 3.12 和 Matplotlib 3.10.8 的 B1 工程预览。PDF worker 路径仅在 Windows 上验证。它不是认证检测器，也没有准确率声明。维护为尽力而为，不提供 SLA。
 
 ### 限制
 不支持旋转文字、数学公式、TeX、自动换行/栅格化文字、路径效果、任意/多页/旋转 PDF，也不做语义或美学判断。当图像或集合导致绘制清单不完整时，D2 会被跳过；D3 估算工作量超过预算时整类跳过。输出回滚不具备崩溃原子性。

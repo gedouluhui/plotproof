@@ -16,12 +16,17 @@ CLASSES = {'D1': 'clipped_text', 'D2': 'occluded_text',
 PRIORITY = {'D1': 0, 'D4': 1, 'D2': 2, 'D3': 3}
 DEFAULT_MAX_D3_WORK = 1_000_000
 D3_FIXED_OVERHEAD = 32
-D3_FORMULA = ('pairs + operand scans + union sorting + pairwise intersections/witness scans + '
-              'per-pair fill sorting/scanning + 32*pairs')
+D3_FORMULA = ('pairs + operand scans + union sorting (m and two 2m sorts) + '
+              'pairwise intersections and aligned witness scans + per-pair fill sorting/scanning '
+              'and own-background intersection scans + 32*pairs')
 
 
 def _sort_work(count):
     return count * (1 + (count.bit_length() - 1 if count > 1 else 0))
+
+
+def _union_sort_work(count):
+    return _sort_work(count) + 2 * _sort_work(2 * count)
 
 
 def validate_max_d3_work(value: int) -> int:
@@ -41,18 +46,28 @@ def estimate_d3_work(alignment: AlignmentResult, fills: Sequence[FilledRecord] =
     pairs = n * (n - 1) // 2
     operand_work = (n - 1) * total if n else 0
     intersection_work = (total * total - squares) // 2
-    union_sort_work = 3 * (n - 1) * sum(_sort_work(count) for count in counts) if n else 0
+    aligned_counts = [count for uid, count in zip(
+        (u.record.source_object_id for u in supported), counts) if uid in alignment.assignments]
+    aligned_total = sum(aligned_counts)
+    aligned_squares = sum(count * count for count in aligned_counts)
+    witness_work = (aligned_total * aligned_total - aligned_squares) // 2
+    intersection_work += witness_work
+    union_sort_work = (n - 1) * sum(_union_sort_work(count) for count in counts) if n else 0
     largest_intersection = max(counts, default=0) ** 2
-    cut_union_work = 3 * pairs * _sort_work(largest_intersection)
+    cut_union_work = pairs * _union_sort_work(largest_intersection)
     fill_count = len(fills)
     fill_work = pairs * (fill_count + _sort_work(fill_count))
+    supported_ids = {u.record.source_object_id for u in supported}
+    own_fill_count = sum(fill.owner_unit_id in supported_ids for fill in fills)
+    background_intersection_work = pairs * own_fill_count * largest_intersection
     fixed_overhead = D3_FIXED_OVERHEAD * pairs
     estimated = (pairs + operand_work + intersection_work + union_sort_work +
-                 cut_union_work + fill_work + fixed_overhead)
+                 cut_union_work + fill_work + background_intersection_work + fixed_overhead)
     return {'supported_units': n, 'operand_boxes': total, 'pair_count': pairs,
             'operand_work': operand_work, 'intersection_work': intersection_work,
-            'union_sort_work': union_sort_work, 'cut_union_work': cut_union_work,
-            'fill_count': fill_count, 'fill_work': fill_work,
+            'witness_work': witness_work, 'union_sort_work': union_sort_work,
+            'cut_union_work': cut_union_work, 'fill_count': fill_count, 'fill_work': fill_work,
+            'background_intersection_work': background_intersection_work,
             'fixed_overhead': fixed_overhead, 'estimated_work': estimated,
             'formula': D3_FORMULA}
 

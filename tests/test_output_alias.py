@@ -108,6 +108,78 @@ def test_backup_cleanup_failure_does_not_turn_successful_publication_into_failur
     assert (tmp_path / 'report.json.plotproof-backup').read_text(encoding='utf-8') == 'old json'
 
 
+def test_render_time_destination_creation_is_not_overwritten(tmp_path, monkeypatch):
+    destination = tmp_path / 'report.json'
+
+    def create_destination(report):
+        destination.write_text('concurrent', encoding='utf-8')
+        return '<p>new</p>\n'
+
+    monkeypatch.setattr(cli, 'render_html', create_destination)
+    with pytest.raises(cli.OutputError) as caught:
+        cli._save(report(), str(destination), str(tmp_path / 'report.html'))
+    assert caught.value.code == 'OUTPUT_CONFLICT'
+    assert destination.read_text(encoding='utf-8') == 'concurrent'
+    assert not (tmp_path / 'report.html').exists()
+
+
+def test_partial_backup_copy_is_removed_on_failure(tmp_path, monkeypatch):
+    destination = tmp_path / 'report.json'
+    destination.write_text('old', encoding='utf-8')
+    backup = destination.with_name(destination.name + '.plotproof-backup')
+
+    def partial_copy(source, target):
+        Path(target).write_text('partial', encoding='utf-8')
+        raise OSError('injected copy failure')
+
+    monkeypatch.setattr(cli.shutil, 'copy2', partial_copy)
+    with pytest.raises(cli.OutputError):
+        cli._save(report(), str(destination), None, force=True)
+    assert destination.read_text(encoding='utf-8') == 'old'
+    assert not backup.exists()
+
+
+def test_factory_replacement_after_preflight_is_not_overwritten_with_force(tmp_path, monkeypatch):
+    from test_export import figure
+
+    destination = tmp_path / 'report.json'
+    destination.write_text('old', encoding='utf-8')
+    module = tmp_path / 'figure.py'
+    module.write_text('def figure():\n    return None\n', encoding='utf-8')
+
+    def replace_during_factory(*args):
+        destination.write_text('user replacement', encoding='utf-8')
+        return figure()
+
+    monkeypatch.setattr(cli, '_load_figure', replace_during_factory)
+    monkeypatch.setattr(cli, 'check_figure', lambda *args, **kwargs: report())
+    result = cli.main(['check', str(module), '--json', str(destination), '--force'])
+    assert result == 2
+    assert destination.read_text(encoding='utf-8') == 'user replacement'
+
+
+def test_import_failure_error_output_preserves_post_preflight_replacement(tmp_path, monkeypatch):
+    destination = tmp_path / 'report.json'
+    destination.write_text('old', encoding='utf-8')
+    module = tmp_path / 'figure.py'
+    module.write_text('raise ImportError("user import")\n', encoding='utf-8')
+
+    def replace_then_fail(*args):
+        destination.write_text('user replacement', encoding='utf-8')
+        raise ImportError('user import')
+
+    monkeypatch.setattr(cli, '_load_figure', replace_then_fail)
+    result = cli.main(['check', str(module), '--json', str(destination), '--force'])
+    assert result == 2
+    assert destination.read_text(encoding='utf-8') == 'user replacement'
+
+
+def test_relative_demo_output_can_be_force_refreshed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(['demo', '--output', 'demo']) == 0
+    assert cli.main(['demo', '--output', 'demo', '--force']) == 0
+
+
 def test_rollback_attempts_second_restore_after_first_restore_fails(tmp_path, monkeypatch):
     first, second, third = (tmp_path / name for name in ('first.json', 'second.json', 'third.json'))
     for path in (first, second, third):

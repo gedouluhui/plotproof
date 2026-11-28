@@ -82,8 +82,8 @@ After alignment, `estimate_d3_work` computes in O(n + fills):
 pairs = n*(n-1)/2
 operand_work = (n-1)*sum(c_i)
 intersection_work = (sum(c_i)^2-sum(c_i^2))/2
-union_sort_work = 3*(n-1)*sum(sort_work(c_i))
-cut_union_work = 3*pairs*sort_work(max(c_i)^2)
+union_sort_work = (n-1)*sum(sort_work(c_i) + 2*sort_work(2*c_i))
+cut_union_work = pairs*(sort_work(max(c_i)^2) + 2*sort_work(2*max(c_i)^2))
 fill_work = pairs*(fill_count + sort_work(fill_count))
 estimated_work = pairs + operand_work + intersection_work + union_sort_work
                  + cut_union_work + fill_work + 32*pairs
@@ -125,5 +125,8 @@ core:
 Task 4 adds `tests/test_cli_errors.py`, `tests/test_output_alias.py`,
 `tests/test_complexity_budget.py`, and independent geometry sweep regressions. These exercise the
 real CLI/publication/core paths; fault injection is limited to ordinary filesystem failures.
-The full suite total is recorded in `task-4-report.md` beside the SDD brief rather than frozen in
-this architecture note. None of this is a holdout result, and the holdout remains unopened.
+The final 0.1.0a3 gate ran **432 tests with two Windows privilege skips**. The benchmark
+manifest passed with 228 samples (114 holdout), and the real demo returned clean `PASS` and
+clipped `FAIL` before publishing both reports. The suite includes strict CLI/publication,
+Windows alias, low-level output, complexity-budget and exact-geometry regressions. These are
+regression and fixture checks, not a holdout detector result; the holdout remains unopened.

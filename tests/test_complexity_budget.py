@@ -52,12 +52,14 @@ def test_estimate_has_transparent_closed_form_components():
     assert estimate['operand_boxes'] == 4
     assert estimate['pair_count'] == 6
     assert estimate['operand_work'] == 12
-    assert estimate['intersection_work'] == 6
-    assert estimate['union_sort_work'] == 36
-    assert estimate['cut_union_work'] == 18
+    assert estimate['intersection_work'] == 12
+    assert estimate['witness_work'] == 6
+    assert estimate['union_sort_work'] == 108
+    assert estimate['cut_union_work'] == 54
     assert estimate['fill_work'] == 0
+    assert estimate['background_intersection_work'] == 0
     assert estimate['fixed_overhead'] == 192
-    assert estimate['estimated_work'] == 270
+    assert estimate['estimated_work'] == 384
 
 
 def test_fill_scans_are_included_in_d3_budget(monkeypatch):
@@ -80,6 +82,38 @@ def test_fill_scans_are_included_in_d3_budget(monkeypatch):
     result = core(2, 36, fills)
     assert result.overall_state == 'UNKNOWN'
     assert result.complexity_budget['skipped'] is True
+
+
+def test_union_sort_work_alone_cannot_exceed_declared_budget(monkeypatch):
+    records = (text_record(1, 'aaaaaaaaaa', Rect(10, 10, 110, 20)),
+               text_record(2, 'bbbbbbbbbb', Rect(210, 10, 310, 20)))
+    chars = pdf_chars('aaaaaaaaaa', x=10) + pdf_chars('bbbbbbbbbb', x=210)
+    alignment = module('alignment').align_units(
+        module('units').enumerate_units(records, Transform(72, 0, 0), Rect(0, 0, 1000, 1000), 2), chars, {})
+    sort_only = 2 * rules._union_sort_work(10) + rules._union_sort_work(100)
+
+    def forbidden(*args):
+        pytest.fail('D3 executed even though union sorting alone exceeded its budget')
+
+    monkeypatch.setattr(rules, '_d3', forbidden)
+    result = module('core').check_core(
+        records=records, chars=chars, fills=(), glyphs={},
+        transform=Transform(72, 0, 0), page=Rect(0, 0, 1000, 1000),
+        source_units_total=2, max_d3_work=sort_only - 1)
+    assert result.overall_state == 'UNKNOWN'
+    assert result.complexity_budget['skipped'] is True
+    assert result.complexity_budget['estimated_work'] > sort_only - 1
+
+
+def test_full_aligned_witness_scan_is_included_in_budget():
+    records = (text_record(1, 'a' * 100, Rect(10, 10, 110, 20)),
+               text_record(2, 'b' * 100, Rect(10, 10, 110, 20)))
+    chars = pdf_chars('a' * 100, x=10, width=1) + pdf_chars('b' * 100, x=10, width=1)
+    alignment = module('alignment').align_units(
+        module('units').enumerate_units(records, Transform(72, 0, 0), Rect(0, 0, 1000, 1000), 2), chars, {})
+    estimate = rules.estimate_d3_work(alignment)
+    assert estimate['witness_work'] == 10_000
+    assert estimate['intersection_work'] == 20_000
 
 
 def test_budget_boundary_is_inclusive_and_normal_budget_preserves_findings():

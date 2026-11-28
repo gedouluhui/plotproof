@@ -53,7 +53,7 @@ class Rect:
 
 
 def bounding_rect(boxes: Iterable[Rect]) -> Rect | None:
-    boxes = tuple(b for b in boxes if b.area > 0)
+    boxes = tuple(b for b in boxes if b.x1 > b.x0 and b.y1 > b.y0)
     if not boxes:
         return None
     return Rect(min(b.x0 for b in boxes), min(b.y0 for b in boxes),
@@ -68,7 +68,7 @@ def intersections(left: Iterable[Rect], right: Iterable[Rect]) -> tuple[Rect, ..
 
 def union_area(boxes: Iterable[Rect]) -> float:
     """Exact rational coordinate-compressed segment-tree sweep in O(m log m)."""
-    boxes = tuple(sorted(set(b for b in boxes if b.area > 0)))
+    boxes = tuple(sorted(set(b for b in boxes if b.x1 > b.x0 and b.y1 > b.y0)))
     if not boxes:
         return 0.0
     coordinates = {value: Fraction(value) for box in boxes for value in box.as_tuple()}

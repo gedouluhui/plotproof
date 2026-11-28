@@ -96,6 +96,12 @@ def test_union_touching_duplicates_and_extreme_finite_coordinates():
     assert g.union_area([tiny, tiny]) == pytest.approx(1e-300, rel=1e-15, abs=0)
 
 
+def test_union_rejects_positive_exact_area_that_underflows_float():
+    g = geometry()
+    with pytest.raises(ValueError, match='not representable'):
+        g.union_area([g.Rect(0, 0, 1e-200, 1e-200)])
+
+
 def test_union_sweep_does_not_rescan_every_box_per_strip(monkeypatch):
     g = geometry()
     sorts = {'count': 0}
