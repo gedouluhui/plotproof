@@ -72,6 +72,7 @@ def _same_file(left: Path, right: Path) -> bool:
 def _preflight(json_path: str | None, html_path: str | None, *,
                force: bool = False, input_path: str | Path | None = None) -> tuple[Path | None, Path | None]:
     destinations = []
+    source = Path(input_path).resolve() if input_path is not None else None
     for raw in (json_path, html_path):
         if not raw:
             destinations.append(None)
@@ -83,13 +84,14 @@ def _preflight(json_path: str | None, html_path: str | None, *,
                     continue
                 if part.endswith(('.', ' ')) or ':' in part or PureWindowsPath(part).is_reserved():
                     raise OutputError('OUTPUT_AMBIGUOUS', 'Output paths contain ambiguous or reserved Windows components.')
+        resolved = path.resolve()
+        if source is not None and (resolved == source or _same_file(resolved, source)):
+            raise OutputError('INPUT_ALIAS', 'An output destination aliases the input module.')
         if path.is_symlink():
             raise OutputError('OUTPUT_SYMLINK', 'Output destinations must not be symbolic links.')
-        resolved = path.resolve()
         if resolved.exists() and not resolved.is_file():
             raise OutputError('OUTPUT_NOT_FILE', 'Output destinations must be regular files.')
         destinations.append(resolved)
-    source = Path(input_path).resolve() if input_path is not None else None
     for path in destinations:
         if path is None:
             continue
@@ -98,11 +100,6 @@ def _preflight(json_path: str | None, html_path: str | None, *,
         backup = path.with_name(path.name + '.plotproof-backup')
         if backup in destinations or backup == source or backup.exists() or backup.is_symlink():
             raise OutputError('OUTPUT_BACKUP_EXISTS', 'A named recovery backup already exists or collides with an output.')
-    for path in destinations:
-        if path is None:
-            continue
-        if source is not None and (path == source or _same_file(path, source)):
-            raise OutputError('INPUT_ALIAS', 'An output destination aliases the input module.')
     if all(path is not None for path in destinations):
         if destinations[0] == destinations[1] or _same_file(*destinations):
             raise OutputError('OUTPUT_ALIAS', 'JSON and HTML destinations must be different files.')
