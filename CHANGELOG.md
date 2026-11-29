@@ -15,7 +15,7 @@
   structure argparse/check `SystemExit` failures, validate both demo controls, and report only remaining recovery backups.
 - Include fill sorting/scanning and the exact m/2m/2m union-sort passes in the D3 estimate.
 - Reject ambiguous Windows output components, isolate user output at OS-fd level, preserve rollback recovery names, and use an exact rational union sweep that cannot underflow mixed-scale evidence to false zero.
-- D4 `missing_glyph` remains not assessed: no font cmap evidence is collected.
+- Collect bounded local Unicode-cmap evidence for renderer-selected fonts, bind font files by SHA-256, and assess D4 without turning unavailable provenance into a missing-glyph pass.
 
 ## 0.1.0a3 — 2026-11-29
 

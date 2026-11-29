@@ -7,8 +7,9 @@ reports what went wrong — or `UNKNOWN` when the evidence is not strong enough.
 > **Status: B1 engineering preview (2026-11-19).** The deterministic checker core, the
 > bounded PDF reader and the CA1 save-time capture layer are implemented and tested.
 > An experimental assembly runs the whole path end to end on one figure.
-> It is **not** a certified detector: there is no holdout run, no accuracy number, and
-> no font evidence, so `D4_missing_glyph` is never assessed. Read
+> It is **not** a certified detector: there is no holdout run and no accuracy number.
+> D4 now uses bounded local font-cmap evidence; unavailable provenance is reported as
+> `UNKNOWN`, never as a missing-glyph pass. Read
 > [What this does not do](#what-this-does-not-do) before trusting any output.
 
 ## The problem
@@ -125,15 +126,15 @@ print(report.state, report.assessed)
 | D1 | `clipped_text` — a positive-area character box has at least half its area outside the page, or its centre strictly outside | assessed |
 | D2 | `occluded_text` — one artist with `α_eff ≥ 0.95`, painted after the text, covers at least 90% of it | assessed **only** when no image or collection was painted; otherwise reported as not assessed |
 | D3 | `overlapping_text` — two text objects' painted character boxes overlap enough to impair reading | assessed unless its declared work budget is exceeded |
-| D4 | `missing_glyph` — a character is absent from every resolved font and Matplotlib warned about it | **not assessed** (no font cmap evidence is collected yet) |
+| D4 | `missing_glyph` — a character is absent from every resolved font and Matplotlib warned about it | assessed with bounded local cmap evidence; unavailable or malformed provenance is `UNKNOWN` |
 
 Every report states the classes it assessed and why the others were skipped:
 
 ```json
 {
   "state": "PASS",
-  "assessed": ["D1_clipped_text", "D3_overlapping_text"],
-  "not_assessed": ["D2_occluded_text", "D4_missing_glyph"],
+  "assessed": ["D1_clipped_text", "D3_overlapping_text", "D4_missing_glyph"],
+  "not_assessed": ["D2_occluded_text"],
   "capture_issues": ["collection_capture_pending", "unassociated_material_event"],
   "coverage": {"aligned_units": 13, "total_units": 13, "ratio": 1.0}
 }
@@ -159,8 +160,8 @@ estimated_work = pairs + operand_work + intersection_work + union_sort_work
 Here `c_i` is the aligned character-box count (or one source box when unaligned). This is
 a transparent operation budget, not an exact runtime prediction. If the estimate exceeds
 the limit, the entire D3 pair loop is skipped: no individual pairs are silently dropped.
-D1, D2 and the core's explicit D4 behavior remain intact; the assembly still reports
-`D4_missing_glyph` as not assessed because it collects no font cmap evidence. D3 moves to
+D1, D2 and D4 remain assessed; D4 reports explicit `UNKNOWN` evidence when font provenance
+is unavailable. D3 moves to
 `not_assessed`, a machine-readable `complexity_budget` record reports the components,
 pair count, limit, formula and `skipped: true`, and the state becomes `UNKNOWN` unless an
 existing `ERROR` or high-confidence `FAIL` correctly dominates. The boundary is inclusive.
@@ -184,8 +185,9 @@ text, unresolved alignment, coverage below 0.90, or a finding at medium confiden
 - **No holdout, no accuracy claim.** The benchmark manifest is frozen at B0; its
   holdout has never been generated or inspected. Nothing here is a precision/recall
   measurement.
-- **No font evidence yet.** D4 needs cmaps from the resolved font files plus the save's
-  missing-glyph warnings. That collector is the next slice.
+- **Font evidence is bounded and local.** D4 reads Unicode cmaps only from the renderer-selected
+  font files, binds them by SHA-256, and treats missing, malformed or over-budget provenance as
+  `UNKNOWN`. It does not certify font licensing, embedding, or every backend/version combination.
 - **Rotated text is unsupported.** Matplotlib's default vertical y-label forces
   `UNKNOWN`; use `rotation=0` to get an assessment. Mathtext, TeX, wrapped text,
   rasterized text and path effects are also outside the supported set.
@@ -284,10 +286,10 @@ PlotProof 检查 Matplotlib 导出 PDF 时的**静默失败**：轴标签被页�
 
 当前是 **B1 工程预览**：确定性核心、受限 PDF 读取、CA1 保存期采集都已实现并通过完整测试；
 端到端装配可以真正跑通一张图，**但不是认证过的检测器**——没有保留集结果、没有
-准确率数字、没有字体 cmap 证据。
+准确率数字；D4 使用有界的本地字体 cmap 证据，字体来源不可用时明确报告 `UNKNOWN`。
 
-- 已评估：D1 文字被裁、D3 文字重叠（未超出复杂度预算时）；D2 遮挡仅在“没有图像/集合被绘制”时评估。
-- 未评估：D4 缺字（下一步做字体证据）。
+- 已评估：D1 文字被裁、D3 文字重叠（未超出复杂度预算时）、D4 缺字（字体证据可用时）；D2 遮挡仅在“没有图像/集合被绘制”时评估。
+- D4 不会把缺失、畸形或超预算的字体证据伪装成“没有缺字”。
 - 旋转文字（含默认竖排 y 轴标签）、数学公式、自动换行文字不支持，会强制 `UNKNOWN`。
 - `PASS` 只表示“在已评估类别中、覆盖率足够时没发现受支持的缺陷”，不代表图正确。
 
@@ -324,7 +326,7 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 Expected: The missing figure module returns a structured stdout JSON error with exit 2 and no success is claimed. Existing outputs require explicit `--force`; safe error JSON is published when possible. `--max-d3-work` bounds all D3 pair evaluation.
 
 ### Evidence and coverage boundaries
-Evidence includes the full pytest suite for the deterministic core, bounded PDF reader, CA1 capture, structured CLI, safe publication, complexity budget and end-to-end assembly. There is no holdout run, accuracy number, or font cmap evidence, and D4_missing_glyph is not assessed. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
+Evidence includes the full pytest suite for the deterministic core, bounded PDF reader, CA1 capture, structured CLI, safe publication, complexity budget, local font-cmap evidence and end-to-end assembly. There is no holdout run or accuracy number. D4 is assessed only when renderer-selected font provenance is available; otherwise it is explicitly UNKNOWN. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
 
 ### Support status
 Version 0.1.0a3 is a B1 engineering preview for Python 3.12 and Matplotlib 3.10.8. The PDF worker path is verified on Windows only. It is not a certified detector and has no accuracy claim. Maintenance is best-effort with no SLA.

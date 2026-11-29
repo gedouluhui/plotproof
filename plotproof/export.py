@@ -7,8 +7,8 @@ rules.
 
 What it does not do, and says so in the report:
 
-* no font cmap evidence is collected, so D4 ``missing_glyph`` is reported as
-  not assessed - never as passed;
+* D4 uses bounded local cmap evidence for renderer-selected fonts; unavailable
+  provenance is explicit UNKNOWN evidence, never a missing-glyph claim;
 * any capture issue that leaves material unmapped (images, collections,
   rasterized text, wrapped text, ...) makes the result ERROR rather than
   turning partial coverage into a pass;
@@ -24,6 +24,7 @@ import tempfile
 from .capture import CaptureError, _artists, capture_pdf
 from .core import CoreResult, check_core
 from .evidence import TextRecord
+from .font_evidence import collect_font_evidence
 from .geometry import Rect, Transform
 from .occlusion import FilledRecord
 from .pdf_input import PdfReadError, read_pdf
@@ -31,8 +32,9 @@ from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
 from .units import AccountingError, exclusion_reason
 
 
-CHECKS_EVALUATED = ('D1_clipped_text', 'D2_occluded_text', 'D3_overlapping_text')
-CHECKS_NOT_EVALUATED = ('D4_missing_glyph',)
+CHECKS_EVALUATED = ('D1_clipped_text', 'D2_occluded_text', 'D3_overlapping_text',
+                    'D4_missing_glyph')
+CHECKS_NOT_EVALUATED = ()
 # Material this layer cannot map. D2 needs the complete painted inventory, so
 # these limit the assessed classes; they do not by themselves invalidate D1 or
 # D3, which use character boxes rather than occluder geometry.
@@ -41,7 +43,10 @@ PAINT_LIMITS = frozenset({
     'tex_capture_pending', 'rasterized_capture_pending', 'path_effect_capture_pending',
     'unassociated_material_event', 'mathtext_capture_pending',
     'multi_path_fill_unsupported', 'fill_without_geometry'})
-RULE_CLASSES = {'D1': 'D1_clipped_text', 'D2': 'D2_occluded_text', 'D3': 'D3_overlapping_text'}
+FONT_PROVENANCE_ISSUES = frozenset({
+    'font_provenance_unavailable', 'font_stack_limit', 'font_use_limit'})
+RULE_CLASSES = {'D1': 'D1_clipped_text', 'D2': 'D2_occluded_text',
+                'D3': 'D3_overlapping_text', 'D4': 'D4_missing_glyph'}
 _MAX_ROUND_TRIP = 200_000
 
 
@@ -70,6 +75,7 @@ class CheckReport:
     text_records: int
     filled_records: int
     complexity_budget: dict | None = None
+    font_evidence: dict | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -220,14 +226,16 @@ def _collect(fig, captured, transform: Transform, page: Rect) -> _Collection:
     return result
 
 
-def _state(core: CoreResult, findings: tuple[dict, ...]) -> str:
+def _state(core: CoreResult, findings: tuple[dict, ...], *,
+           font_unknown: tuple[dict, ...] = (), font_complete: bool = True) -> str:
     """Recompute the state over the classes this run actually assessed."""
     if core.errors:
         return 'ERROR'
     if any(item['confidence'] == 'high' for item in findings):
         return 'FAIL'
     coverage = core.coverage or {}
-    if (findings or core.unknown_objects or core.complexity_budget is not None
+    if (findings or core.unknown_objects or font_unknown or not font_complete
+            or core.complexity_budget is not None
             or coverage.get('ratio') is None or coverage.get('ratio', 0) < 0.90
             or coverage.get('unsupported_units', 0) > 0):
         return 'UNKNOWN'
@@ -273,13 +281,23 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
         transform = Transform(captured.original_dpi, *captured.origin_display)
         collection = _collect(fig, captured, transform, page)
         paint_issue = any(issue in PAINT_LIMITS for issue in captured.capture_issues)
+        font_issues = tuple(issue for issue in captured.capture_issues
+                            if issue in FONT_PROVENANCE_ISSUES)
         errors = [{'stage': 'capture', 'message': issue}
-                  for issue in captured.capture_issues if issue not in PAINT_LIMITS]
+                  for issue in captured.capture_issues
+                  if issue not in PAINT_LIMITS and issue not in FONT_PROVENANCE_ISSUES]
         errors.extend(collection.errors)
         total = sum(1 for record in collection.records if record.is_unit)
+        fonts = collect_font_evidence(tuple(collection.records), captured.font_uses,
+                                      captured.warnings)
+        font_summary = dict(fonts.summary)
+        font_summary['issues'] = tuple(sorted(set(font_summary['issues']) | set(font_issues)))
+        if font_issues and font_summary['codepoints']:
+            font_summary['status'] = ('unavailable' if font_summary['covered'] + font_summary['missing'] == 0
+                                      else 'partial')
         core: CoreResult = check_core(
             records=tuple(collection.records), chars=snapshot.characters,
-            fills=tuple(collection.fills), glyphs={}, transform=transform, page=page,
+            fills=tuple(collection.fills), glyphs=fonts.glyphs, transform=transform, page=page,
             source_units_total=total, errors=tuple(errors), max_d3_work=max_d3_work)
         d3_skipped = core.complexity_budget is not None
         assessed = tuple(name for name in CHECKS_EVALUATED
@@ -287,10 +305,14 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
                          and not (d3_skipped and name == 'D3_overlapping_text'))
         findings = tuple(item for item in core.to_dict()['findings']
                          if RULE_CLASSES[item['rule_id']] in assessed)
+        # Dicts are not hashable; deduplicate by their stable serialized items.
+        font_unknown = tuple({tuple(sorted(item.items())): item
+                              for item in (*core.unknown_objects, *fonts.unknown_objects)}.values())
         return CheckReport(
-            state=_state(core, findings),
+            state=_state(core, findings, font_unknown=fonts.unknown_objects,
+                         font_complete=font_summary['status'] in ('complete', 'empty')),
             findings=findings,
-            coverage=core.coverage, unknown_objects=core.unknown_objects,
+            coverage=core.coverage, unknown_objects=font_unknown,
             errors=core.errors, assessed=assessed,
             not_assessed=tuple(name for name in CHECKS_EVALUATED if name not in assessed)
             + CHECKS_NOT_EVALUATED,
@@ -298,7 +320,8 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
             page_size_pt=(page.x1, page.y1), input_sha256=captured.input_sha256,
             pdfium_version=snapshot.pdfium_version,
             source_units_total=total, text_records=len(collection.records),
-            filled_records=len(collection.fills), complexity_budget=core.complexity_budget)
+            filled_records=len(collection.fills), complexity_budget=core.complexity_budget,
+            font_evidence=font_summary)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -322,6 +345,13 @@ def render_html(report: CheckReport) -> str:
                                           escape(str(item.get('message'))))
                      for item in report.errors)
     coverage = report.coverage or {}
+    fonts = report.font_evidence or {}
+    font_issues = ''.join('<li>%s</li>' % escape(str(issue))
+                          for issue in fonts.get('issues', ()))
+    font_summary = ('status %s · code points %d · covered %d · missing %d · unknown %d · font files %d'
+                    % (fonts.get('status', 'n/a'), fonts.get('codepoints', 0),
+                       fonts.get('covered', 0), fonts.get('missing', 0),
+                       fonts.get('unknown', 0), fonts.get('font_files', 0)))
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>PlotProof report</title>
@@ -342,6 +372,9 @@ input <code>%(digest)s</code> · PDFium %(pdfium)s</p>
 <table><thead><tr><th>Rule</th><th>Class</th><th>Source</th><th>Confidence</th><th>Box (pt)</th></tr></thead>
 <tbody>%(rows)s</tbody></table>
 <h2>Unaligned / unsupported</h2><ul>%(unknown)s</ul>
+<h2>D4 font cmap evidence</h2>
+<p>%(font_summary)s</p>
+<ul>%(font_issues)s</ul>
 <h2>Capture and accounting limits</h2><ul>%(errors)s</ul>
 <p class="muted">PASS means no supported defect was found with sufficient coverage in the assessed classes.
 It does not mean the figure is correct, and it is not a benchmark result.</p>
@@ -353,4 +386,5 @@ It does not mean the figure is correct, and it is not a benchmark result.</p>
        'ratio': 'n/a' if coverage.get('ratio') is None else '%.3f' % coverage['ratio'],
        'digest': escape(report.input_sha256), 'pdfium': escape(report.pdfium_version),
        'rows': ''.join(rows), 'unknown': unknown or '<li>none</li>',
+       'font_summary': escape(font_summary), 'font_issues': font_issues or '<li>none</li>',
        'errors': errors or '<li>none</li>'}

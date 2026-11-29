@@ -94,7 +94,8 @@ declared operation budget, not a runtime prediction. An estimate strictly greate
 skips the entire D3 pair loop and records components, pair count, limit, formula and reason in
 `complexity_budget`. Equality executes D3. D1/D2 results remain, D3 is removed from `assessed` and
 added to `not_assessed`, and `_state` returns UNKNOWN unless ERROR or a high-confidence FAIL
-correctly dominates. D4 remains not assessed because the assembly still collects no cmap evidence.
+correctly dominates. D4 remains assessed with bounded local cmap evidence; unavailable
+font provenance is explicit UNKNOWN evidence rather than a missing-glyph claim.
 
 `geometry.union_area` uses exact rational coordinate compression plus a range-add/covered-length segment tree,
 O(m log m). Rational coordinates prevent mixed-scale underflow and intermediate overflow; unrepresentable
@@ -104,8 +105,9 @@ randomized inputs and an operation-count regression protect the replacement.
 
 ## What the assembly does not do
 
-- No font cmap collection, so D4 is never assessed. A report that says `PASS` therefore
-  never means "no missing glyph".
+- Font cmap collection is bounded to renderer-selected local files and hash-bound in the
+  report. Missing, malformed or over-budget provenance makes D4 UNKNOWN; it never becomes
+  a missing-glyph PASS.
 - No image/collection geometry, so D2 is skipped whenever one is painted.
 - No claim of a §11 report: the fields are a subset, and no benchmark sample is touched.
 

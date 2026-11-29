@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .evidence import SaveWarning
+from .font_evidence import FontUse
 from .geometry import Rect
 
 
@@ -65,6 +66,8 @@ class CapturedPdf:
     # needs the object that produced each source ID; this adds no captured
     # fact and is not serialized.
     source_artists: tuple = ()
+    # Absolute paths remain internal capture provenance; reports expose hashes only.
+    font_uses: tuple[FontUse, ...] = ()
 
     def to_source_display(self, box: Rect) -> Rect:
         if self.origin_display is None:

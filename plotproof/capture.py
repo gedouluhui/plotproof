@@ -10,11 +10,13 @@ from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from math import isfinite
+from pathlib import Path
 import threading
 import warnings
 
 from .capture_events import AppliedAlpha, CapturedPdf, DrawEvent, SourceArtist
 from .evidence import SaveWarning
+from .font_evidence import FontUse
 from .geometry import Rect
 
 _LOCK = threading.Lock()
@@ -22,6 +24,8 @@ _LOCAL = threading.local()
 _MAX_BYTES = 16 * 1024 * 1024
 _MAX_EVENTS = 100_000
 _MAX_VERTICES = 1_000_000
+_MAX_FONT_USES = 200_000
+_MAX_FONT_STACK = 64
 
 
 class CaptureError(ValueError):
@@ -89,6 +93,8 @@ class _Recorder:
         self.sources = []
         self.stack = []
         self.events = []
+        self.font_uses = []
+        self.font_use_keys = set()
         self.issues = set()
         self.vertex_count = 0
         self.crop_calls = []
@@ -178,6 +184,55 @@ class _Recorder:
             None if source is None else source.artist_class,box,self.applied(gc,color,text=kind=='text'),
             None if raw_alpha is None else float(raw_alpha),raw_color,text,size,angle,vertices,codes))
 
+    def record_fonts(self, renderer, prop, text, artist):
+        """Bind each rendered code point to the renderer's full resolved stack."""
+        if artist is None or not text:
+            return
+        uid = self.register(artist)
+        try:
+            import matplotlib as mpl
+            from matplotlib import font_manager
+            font = renderer._get_font_ttf(prop)
+            paths = tuple(font_manager.fontManager._find_fonts_by_props(prop))
+            if not paths or len(paths) > _MAX_FONT_STACK:
+                self.issues.add('font_stack_limit')
+                return
+            families = {}
+            for path in paths:
+                resolved = str(Path(path).resolve())
+                entry = next((font for font in font_manager.fontManager.ttflist
+                              if str(Path(font.fname).resolve()) == resolved), None)
+                if entry is not None:
+                    families[resolved] = entry.name
+            selected = {}
+            if mpl.rcParams['pdf.fonttype'] in (3, 42):
+                selected = {char: fallback for char, fallback in font._get_fontmap(text).items()}
+            for char in dict.fromkeys(text):
+                if char.isspace():
+                    continue
+                chosen = selected.get(char, font)
+                chosen_path = str(Path(chosen.fname).resolve())
+                uses = []
+                for path in paths:
+                    resolved = str(Path(path).resolve())
+                    is_selected = resolved == chosen_path
+                    family = chosen.family_name if is_selected else families.get(resolved, 'unknown')
+                    uses.append(FontUse(uid, ord(char), family, resolved,
+                                        chosen.get_char_index(ord(char)) if is_selected else 0,
+                                        is_selected))
+                if len(self.font_uses) + len(uses) > _MAX_FONT_USES:
+                    self.issues.add('font_use_limit')
+                    return
+                for use in uses:
+                    key = (use.source_object_id, use.codepoint, use.family, use.path,
+                           use.renderer_glyph_id, use.selected)
+                    if key not in self.font_use_keys:
+                        self.font_use_keys.add(key)
+                        self.font_uses.append(use)
+        except Exception:
+            # Font provenance is a D4 limit, not permission to change or fail the save.
+            self.issues.add('font_provenance_unavailable')
+
     def install(self):
         from matplotlib.backends.backend_pdf import RendererPdf
         original_text = self.Text.draw
@@ -216,6 +271,8 @@ class _Recorder:
                 if isinstance(artist,self.Text):
                     # Call the Text extent, not Annotation's union with its arrow.
                     box = self.Text.get_window_extent(artist,renderer).extents
+                if not ismath:
+                    self.record_fonts(renderer, prop, s, artist)
                 self.add('text',renderer,gc,artist=artist,box=box,text=s,
                          size=float(prop.get_size_in_points()),angle=float(angle))
             return original_emit_text(renderer,gc,x,y,s,prop,angle,ismath=ismath,mtext=mtext)
@@ -323,7 +380,7 @@ def _capture_locked(fig, bbox_inches, pad_inches, transparent, max_events, max_p
             tuple(recorder.sources),tuple(recorder.events),
             tuple(dict.fromkeys(SaveWarning(w.category.__name__,str(w.message)) for w in caught)),
             tuple(sorted(recorder.issues)),
-            source_artists=tuple(recorder.objects))
+            source_artists=tuple(recorder.objects), font_uses=tuple(recorder.font_uses))
     except CaptureError:
         raise
     except Exception:

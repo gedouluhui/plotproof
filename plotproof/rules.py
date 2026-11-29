@@ -190,28 +190,38 @@ def _d4(unit: Unit, aligned: bool, glyphs: Sequence[GlyphEvidence]) -> list[Find
     for glyph in sorted(glyphs, key=lambda g: g.codepoint):
         if chr(glyph.codepoint) not in unit.record.text:
             continue
+        coverage = glyph.coverage
         # §4 D4's explicit legal-fallback example qualifies the general
         # stack-disagreement medium case: confirmed supply + no warning is legal.
         supplied_without_warning = (
-            all(font.file_id is not None for font in glyph.fonts)
+            all(font.file_id is not None and font.cmap_status == 'known' for font in glyph.fonts)
             and any(font.glyph_id is not None and font.glyph_id > 0 for font in glyph.fonts)
             and not glyph.codepoint_warnings)
         if supplied_without_warning:
             continue
-        has_missing = any(font.missing for font in glyph.fonts)
-        if not has_missing and not glyph.codepoint_warnings:
-            continue
-        # Without alignment only the explicitly proven-missing exception may emit.
-        if not aligned and not glyph.proven_missing:
-            continue
-        confidence = 'high' if aligned and glyph.proven_missing else 'medium'
+        if coverage == 'unknown':
+            # Unavailable provenance is an explicit D4 UNKNOWN, never a missing
+            # glyph claim and never a reason to hide an independent D2/D3 result.
+            confidence = 'medium'
+        else:
+            has_missing = any(font.missing for font in glyph.fonts)
+            if not has_missing and not glyph.codepoint_warnings:
+                continue
+            # Without alignment only the explicitly proven-missing exception may emit.
+            if not aligned and not glyph.proven_missing:
+                continue
+            confidence = 'high' if aligned and glyph.proven_missing else 'medium'
         output.append(_finding('D4', unit, confidence, unit.box_pdf, {
-            'codepoint': glyph.codepoint,
+            'codepoint': glyph.codepoint, 'coverage': coverage,
+            'assessment': coverage,
             'fonts': tuple({'family': font.family, 'file_id': font.file_id,
-                            'glyph_id': font.glyph_id, 'missing': font.missing} for font in glyph.fonts),
+                            'glyph_id': font.glyph_id, 'missing': font.missing,
+                            'cmap_status': font.cmap_status, 'reason': font.reason,
+                            'renderer_glyph_id': font.renderer_glyph_id} for font in glyph.fonts),
             'resolved_families': tuple(font.family for font in glyph.fonts),
             'warnings': tuple({'category': w.category, 'message': w.message} for w in glyph.codepoint_warnings),
             'naming_warning': bool(glyph.naming_warnings),
+            'reasons': glyph.unknown_reasons,
             'source_bbox_pdf_points': unit.box_pdf.as_tuple(), 'unique_alignment': aligned,
         }))
     return output
@@ -224,8 +234,14 @@ def apply_precedence(findings: Sequence[Finding]) -> tuple[Finding, ...]:
     kept: list[Finding] = []
     for finding in ordered:
         members = {finding.source_object_id, finding.related_source_object_id} - {None}
+        # A D4 provenance UNKNOWN is not a defect candidate: it must neither
+        # suppress D2/D3 nor disappear behind them.
+        if finding.rule_id == 'D4' and finding.evidence.get('assessment') == 'unknown':
+            kept.append(finding)
+            continue
         suppressor = next((index for index, higher in enumerate(kept)
             if higher.confidence == finding.confidence and PRIORITY[higher.rule_id] < PRIORITY[finding.rule_id]
+            and not (higher.rule_id == 'D4' and higher.evidence.get('assessment') == 'unknown')
             and members.intersection({higher.source_object_id, higher.related_source_object_id} - {None})), None)
         if suppressor is None:
             kept.append(finding)
