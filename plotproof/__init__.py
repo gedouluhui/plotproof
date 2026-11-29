@@ -5,7 +5,7 @@ that ``import plotproof`` stays free of Matplotlib, NumPy, PDFium and Pillow.
 """
 from __future__ import annotations
 
-__version__ = "0.1.0a3"
+__version__ = "0.1.0a4"
 
 __all__ = ["CheckError", "CheckReport", "check_figure", "render_html"]
 
