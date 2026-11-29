@@ -177,6 +177,22 @@ def test_d4_missing_warning_stack_disagreement_and_wrong_family_are_medium():
                       glyphs={1: (legal_fallback,)}) == ()
 
 
+def test_d4_unknown_provenance_does_not_suppress_d2_or_d3_findings():
+    e = module('evidence')
+    unknown = replace(glyph_evidence(codepoint=97), fonts=(e.FontGlyph(
+        'Test Sans', None, None, cmap_status='unknown', reason='font_unavailable'),))
+    assert {(f.rule_id, f.confidence) for f in single(
+        (occluder(),), {1: (unknown,)})} == {('D2', 'high'), ('D4', 'medium')}
+    unknown_non_bmp = replace(glyph_evidence(), fonts=(e.FontGlyph(
+        'Test Sans', None, None, cmap_status='unknown', reason='font_unavailable'),))
+    records = (text_record(9, 'a', Rect(10, 10, 20, 20), font_size_pt=10),
+               text_record(2, 'b', Rect(15, 10, 25, 20), font_size_pt=10),
+               text_record(3, '𠀀', Rect(50, 10, 60, 20), font_size_pt=10))
+    chars = pdf_chars('a', x=10) + pdf_chars('b', x=15)
+    findings = detect(records, chars, glyphs={3: (unknown_non_bmp,)})
+    assert {(f.rule_id, f.confidence) for f in findings} == {('D3', 'high'), ('D4', 'medium')}
+
+
 def test_precedence_is_confidence_scoped_and_records_suppression():
     # Semi-transparent D2 must not erase a high D3 on the same unit.
     findings = pair(fills=(occluder(box=Rect(10, 10, 25, 20), facecolor_alpha=0.5),))

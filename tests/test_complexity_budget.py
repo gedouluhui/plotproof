@@ -145,14 +145,14 @@ def test_skipped_d3_does_not_hide_existing_fail_or_error():
     assert errored.overall_state == 'ERROR'
 
 
-def test_export_marks_d3_not_assessed_and_keeps_d4_not_assessed():
+def test_export_marks_d3_not_assessed_and_keeps_d4_assessed():
     fig = figure()
     bars(fig)
     report = check_figure(fig, max_d3_work=1)
     assert report.state == 'UNKNOWN'
     assert 'D1_clipped_text' in report.assessed
     assert 'D3_overlapping_text' in report.not_assessed
-    assert 'D4_missing_glyph' in report.not_assessed
+    assert 'D4_missing_glyph' in report.assessed
     assert report.complexity_budget['skipped'] is True
     assert not any(f['rule_id'] == 'D3' for f in report.findings)
     assert report.to_dict()['complexity_budget']['estimated_work'] > 1

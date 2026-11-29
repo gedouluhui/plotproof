@@ -89,14 +89,28 @@ class FontGlyph:
     family: str
     file_id: str | None
     glyph_id: int | None
+    cmap_status: str = 'known'
+    reason: str | None = None
+    renderer_glyph_id: int | None = None
 
     def __post_init__(self) -> None:
-        if self.glyph_id is not None:
-            integer_id(self.glyph_id, 'glyph_id')
+        if not isinstance(self.family, str) or not self.family:
+            raise ValueError('font family must be a nonempty string')
+        if self.file_id is not None and not isinstance(self.file_id, str):
+            raise TypeError('file_id must be a string or None')
+        if self.cmap_status not in ('known', 'unknown'):
+            raise ValueError('cmap_status must be known or unknown')
+        if self.reason is not None and (not isinstance(self.reason, str) or not self.reason):
+            raise ValueError('font reason must be a nonempty string or None')
+        for name in ('glyph_id', 'renderer_glyph_id'):
+            value = getattr(self, name)
+            if value is not None:
+                integer_id(value, name)
 
     @property
     def missing(self) -> bool:
-        return self.file_id is not None and (self.glyph_id is None or self.glyph_id == 0)
+        return (self.cmap_status == 'known' and self.file_id is not None
+                and (self.glyph_id is None or self.glyph_id == 0))
 
 
 _WARNING = re.compile(r'^Glyph (\d+)\s+\([^\n]*\) missing from font\(s\) (.+)\.$')
@@ -107,6 +121,7 @@ class GlyphEvidence:
     codepoint: int
     fonts: tuple[FontGlyph, ...]
     warnings: tuple[SaveWarning, ...]
+    reasons: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         integer_id(self.codepoint, 'codepoint')
@@ -114,6 +129,25 @@ class GlyphEvidence:
             raise ValueError('invalid Unicode code point')
         object.__setattr__(self, 'fonts', tuple(self.fonts))
         object.__setattr__(self, 'warnings', tuple(self.warnings))
+        object.__setattr__(self, 'reasons', tuple(dict.fromkeys(self.reasons)))
+        if not all(isinstance(reason, str) and reason for reason in self.reasons):
+            raise ValueError('glyph reasons must be nonempty strings')
+
+    @property
+    def coverage(self) -> str:
+        """Cmap assessment independent of warning attribution and alignment."""
+        if not self.fonts or any(font.cmap_status != 'known' for font in self.fonts):
+            return 'unknown'
+        if any(font.glyph_id is not None and font.glyph_id > 0 for font in self.fonts):
+            return 'covered'
+        if all(font.missing for font in self.fonts):
+            return 'missing'
+        return 'unknown'
+
+    @property
+    def unknown_reasons(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*self.reasons,
+            *(font.reason for font in self.fonts if font.reason is not None))))
 
     @property
     def codepoint_warnings(self) -> tuple[SaveWarning, ...]:

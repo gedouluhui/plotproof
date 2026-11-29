@@ -42,7 +42,11 @@ def test_clean_figure_passes_in_assessed_classes():
     assert report.coverage['ratio'] == 1.0
     assert report.findings == ()
     assert 'D1_clipped_text' in report.assessed
-    assert 'D4_missing_glyph' in report.not_assessed
+    assert 'D4_missing_glyph' in report.assessed
+    assert 'D4_missing_glyph' not in report.not_assessed
+    assert report.font_evidence['status'] == 'complete'
+    assert report.font_evidence['codepoints'] > 0
+    assert report.font_evidence['unknown'] == 0
     assert report.source_units_total == report.coverage['total_units']
 
 
@@ -72,7 +76,7 @@ def test_image_limits_occlusion_but_does_not_crash_or_pass_off_as_checked():
     report = check_figure(fig)
     assert 'D2_occluded_text' in report.not_assessed
     assert report.state in ('PASS', 'UNKNOWN', 'FAIL')
-    assert report.assessed == ('D1_clipped_text', 'D3_overlapping_text')
+    assert report.assessed == ('D1_clipped_text', 'D3_overlapping_text', 'D4_missing_glyph')
 
 
 def test_report_is_json_serialisable_and_html_has_no_script():
@@ -84,6 +88,8 @@ def test_report_is_json_serialisable_and_html_has_no_script():
     html = render_html(report)
     assert '<script' not in html.lower()
     assert report.input_sha256 in html
+    assert 'D4 font cmap evidence' in html
+    assert 'complete' in html
 
 
 def test_unsupported_runtime_is_reported_not_guessed():
