@@ -1,8 +1,8 @@
 """Synthetic, hand-positioned facts; never benchmark or holdout fixtures."""
-from importlib import import_module, util
 from dataclasses import replace
+from importlib import import_module, util
 
-from plotproof.geometry import Rect, Transform
+from plotproof.geometry import Rect, Transform  # noqa: F401  (re-exported for sibling tests)
 
 
 def module(name):
@@ -37,5 +37,5 @@ def glyph_evidence(codepoint=0x20000, glyph_ids=(None,), families=('Test Sans',)
                     f'Glyph {codepoint} (test character) missing from font(s) Test Sans.'),)
     return e.GlyphEvidence(codepoint, tuple(
         e.FontGlyph(family, family + '.ttf', glyph_id)
-        for family, glyph_id in zip(families, glyph_ids)
+        for family, glyph_id in zip(families, glyph_ids, strict=False)
     ), tuple(warnings))

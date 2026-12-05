@@ -1,12 +1,12 @@
 """The CLI boundary must fail closed without leaking user diagnostics."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
-from unittest.mock import patch
 
 from plotproof import cli
 from plotproof.export import CheckError
@@ -46,8 +46,8 @@ def test_missing_factory_has_stable_factory_error(tmp_path, capsys):
 def test_user_exception_and_system_exit_are_structured(tmp_path, capsys, phase, exception):
     module = tmp_path / 'figure.py'
     module.write_text(
-        'def figure():\n    raise %s\n' % exception if phase == 'factory' else
-        'raise %s\n' % exception, encoding='utf-8')
+        f'def figure():\n    raise {exception}\n' if phase == 'factory' else
+        f'raise {exception}\n', encoding='utf-8')
     code = 'FACTORY_FAILED' if phase == 'factory' else 'IMPORT_FAILED'
     assert_error(invoke(None, capsys, module), code)
 

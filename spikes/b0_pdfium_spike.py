@@ -23,8 +23,9 @@ import shutil
 import sys
 import tempfile
 import warnings
-from datetime import datetime, timezone
-from importlib.metadata import distribution, version as dist_version
+from datetime import UTC, datetime
+from importlib.metadata import distribution
+from importlib.metadata import version as dist_version
 from pathlib import Path
 
 import matplotlib
@@ -306,7 +307,7 @@ def main() -> int:
     script_hash = sha256_file(Path(__file__).resolve())
     record: dict[str, object] = {
         "spike_version": 2,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "python": sys.version,
         "platform": platform.platform(),
         "backend": matplotlib.get_backend(),

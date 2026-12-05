@@ -1,7 +1,7 @@
 """Independent numeric oracles: no expected value uses production geometry."""
-from importlib import import_module, util
 import math
 import random
+from importlib import import_module, util
 
 import pytest
 
@@ -80,7 +80,7 @@ def test_union_fractional_randomized_against_coordinate_cell_oracle():
         xs = sorted({x for b in boxes for x in (b.x0, b.x1)})
         ys = sorted({y for b in boxes for y in (b.y0, b.y1)})
         expected = math.fsum((x1 - x0) * (y1 - y0)
-            for x0, x1 in zip(xs, xs[1:]) for y0, y1 in zip(ys, ys[1:])
+            for x0, x1 in zip(xs, xs[1:], strict=False) for y0, y1 in zip(ys, ys[1:], strict=False)
             if any(b.x0 <= x0 and x1 <= b.x1 and b.y0 <= y0 and y1 <= b.y1 for b in boxes))
         assert g.union_area(boxes + boxes[:3]) == pytest.approx(expected, rel=1e-14, abs=1e-14)
 

@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 from .geometry import Rect, finite_number
 
@@ -57,13 +57,14 @@ class TextRecord:
         for name in ('paint_order', 'background_patch_id'):
             if getattr(self, name) is not None:
                 integer_id(getattr(self, name), name)
-        if (self.tick_location is None) != (self.view_limits is None):
+        tick_location, view_limits = self.tick_location, self.view_limits
+        if (tick_location is None) != (view_limits is None):
             raise ValueError('tick location and view limits must both be present or absent')
-        if self.tick_location is not None:
-            object.__setattr__(self, 'tick_location', finite_number(self.tick_location, 'tick_location'))
-            if len(self.view_limits) != 2:
+        if tick_location is not None and view_limits is not None:
+            object.__setattr__(self, 'tick_location', finite_number(tick_location, 'tick_location'))
+            if len(view_limits) != 2:
                 raise ValueError('view_limits must have two endpoints')
-            object.__setattr__(self, 'view_limits', tuple(finite_number(x, 'view_limit') for x in self.view_limits))
+            object.__setattr__(self, 'view_limits', tuple(finite_number(x, 'view_limit') for x in view_limits))
 
 
 @dataclass(frozen=True)
@@ -159,7 +160,10 @@ class GlyphEvidence:
         result = []
         families = {font.family for font in self.fonts}
         for warning in self.codepoint_warnings:
-            text = _WARNING.fullmatch(warning.message).group(2)
+            match = _WARNING.fullmatch(warning.message)
+            if match is None:  # codepoint_warnings already proved the shape
+                continue
+            text = match.group(2)
             if text.startswith('['):
                 try:
                     names = ast.literal_eval(text)

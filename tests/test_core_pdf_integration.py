@@ -7,22 +7,22 @@ PDFium facts are copied into Python records, serially, before handles are closed
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from statistics import median
-import warnings
 
-from fontTools.ttLib import TTFont
 import matplotlib as mpl
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_raw
+import pytest
+from fontTools.ttLib import TTFont
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, findfont
 from matplotlib.patches import Rectangle
-import pypdfium2 as pdfium
-import pypdfium2.raw as pdfium_raw
-import pytest
 
 from plotproof.alignment import AlignmentResult, align_units
 from plotproof.core import CoreResult, check_core
@@ -30,7 +30,6 @@ from plotproof.evidence import FontGlyph, GlyphEvidence, PdfChar, SaveWarning, T
 from plotproof.geometry import Rect, Transform, intersections, union_area
 from plotproof.occlusion import FilledRecord
 from plotproof.units import enumerate_units
-
 
 TRANSFORM = Transform(100, 0, 0)
 
@@ -163,7 +162,7 @@ def collect_pdf(tmp_path, monkeypatch):
         assert fig.dpi == 100
 
         records = []
-        for uid, (artist, box) in enumerate(zip(texts, text_boxes), start=1):
+        for uid, (artist, box) in enumerate(zip(texts, text_boxes, strict=False), start=1):
             color_alpha = to_rgba(artist.get_color())[3]
             artist_alpha = artist.get_alpha()
             artist_alpha = 1.0 if artist_alpha is None else artist_alpha

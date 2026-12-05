@@ -32,7 +32,7 @@ import platform
 import tempfile
 import unicodedata
 import warnings
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version as dist_version
 from pathlib import Path
 
@@ -605,7 +605,7 @@ def main() -> int:
     record = {
         "schema_version": 1,
         "probe": "b0_missing_glyph_alignment",
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "script": project_path(Path(__file__).resolve()),
         "script_sha256": script_hash,
         "figure_spec": FIGURE_SPEC,

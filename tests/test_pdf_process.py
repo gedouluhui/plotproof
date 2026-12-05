@@ -1,11 +1,9 @@
-from copy import deepcopy
-from hashlib import sha256
-import json
 import subprocess
 import sys
+from copy import deepcopy
+from hashlib import sha256
 
 import pytest
-
 from _pdf_fixtures import pdf_bytes
 from test_pdf_input import api, read_bytes
 

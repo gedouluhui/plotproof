@@ -1,15 +1,13 @@
-from dataclasses import asdict
 from hashlib import sha256
 from importlib import import_module, util
 from io import BytesIO
-import json
 
 import matplotlib as mpl
+import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.backends.backend_pdf import RendererPdf
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-import pytest
 
 from plotproof.pdf_input import read_pdf
 
@@ -143,7 +141,7 @@ def test_save_warning_scope_and_non_bmp_capture():
     fig=figure();fig.text(.2,.4,'Missing𠀀')
     with warnings.catch_warnings(record=True) as outside:
         warnings.simplefilter('always')
-        warnings.warn('outside save')
+        warnings.warn('outside save', stacklevel=2)
         c=api().capture_pdf(fig)
     assert any(str(w.message)=='outside save' for w in outside)
     assert any('131072' in w.message for w in c.warnings)

@@ -5,20 +5,19 @@ no product capture code or frozen B0 data is imported. All PDFs stay in memory.
 """
 from __future__ import annotations
 
+import importlib.util
+import json
+import re
 from copy import deepcopy
 from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
-import importlib.util
-import json
 from pathlib import Path
-import re
 
 import matplotlib as mpl
+import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "spikes" / "b1_capture_semantics_probe.py"
@@ -138,15 +137,15 @@ def test_bbox_predictions_use_recorded_save_call_not_a_post_save_measurement(cas
     assert case["pre_draw_predicted_page_size_pt"] == pytest.approx(expected_pre)
     assert case["save_predicted_page_size_pt"] == pytest.approx(expected_save)
     assert actual == pytest.approx(expected_save, abs=1e-4)
-    pre_matches = all(abs(a - p) <= 1e-4 for a, p in zip(actual, expected_pre))
+    pre_matches = all(abs(a - p) <= 1e-4 for a, p in zip(actual, expected_pre, strict=False))
     assert case["interpretation"]["pre_prediction_matches_pdf"] is pre_matches
     assert case["interpretation"]["save_prediction_matches_pdf"] is True
     assert case["interpretation"]["classification"] == ("control_agrees" if pre_matches else "counterexample")
     assert case["interpretation"]["pre_prediction_error_pt"] == pytest.approx(
-        [a - p for a, p in zip(actual, expected_pre)]
+        [a - p for a, p in zip(actual, expected_pre, strict=False)]
     )
     assert case["interpretation"]["save_minus_pre_bounds_inches"] == pytest.approx(
-        [a - b for a, b in zip(saved, pre)]
+        [a - b for a, b in zip(saved, pre, strict=False)]
     )
 
 

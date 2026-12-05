@@ -5,11 +5,11 @@ font by family name and never treats PDF text extraction as glyph evidence.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+import struct
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from pathlib import Path
-import struct
-from typing import Mapping, Sequence
 
 from .evidence import FontGlyph, GlyphEvidence, SaveWarning, TextRecord, integer_id
 from .units import AccountingError
@@ -222,7 +222,7 @@ def _font_cmap(data: bytes, max_entries: int) -> tuple[_Cmap, int]:
     count = _u16(data, 4)
     if count == 0 or count > 4096 or 12 + 16 * count > len(data):
         raise _CmapMalformed('table directory')
-    cmap = None
+    cmap_table: tuple[int, int] | None = None
     maxp = None
     for index in range(count):
         entry = 12 + 16 * index
@@ -231,25 +231,25 @@ def _font_cmap(data: bytes, max_entries: int) -> tuple[_Cmap, int]:
         if offset > len(data) or length > len(data) - offset:
             raise _CmapMalformed('table bounds')
         if tag == b'cmap':
-            if cmap is not None:
+            if cmap_table is not None:
                 raise _CmapMalformed('duplicate cmap')
-            cmap = offset, length
+            cmap_table = offset, length
         elif tag == b'maxp':
             maxp = offset, length
-    if cmap is None:
+    if cmap_table is None:
         raise _CmapMalformed('cmap absent')
     if maxp is None or maxp[1] < 6:
         raise _CmapMalformed('maxp absent')
     num_glyphs = _u16(data, maxp[0] + 4)
     if num_glyphs == 0:
         raise _CmapMalformed('empty font')
-    offset, length = cmap
+    offset, length = cmap_table
     if length < 4 or _u16(data, offset) != 0:
         raise _CmapMalformed('cmap header')
     count = _u16(data, offset + 2)
     if count == 0 or count > 4096 or 4 + 8 * count > length:
         raise _CmapMalformed('cmap records')
-    records = {}
+    records: dict[tuple[int, int], int] = {}
     for index in range(count):
         platform, encoding, relative = struct.unpack_from('>HHI', data, offset + 4 + 8 * index)
         if relative > length - 4:
@@ -371,9 +371,10 @@ def collect_font_evidence(records: Sequence[TextRecord], uses: Sequence[FontUse]
             return evidence
         file_order.append(path)
         data, total_bytes, reason = _read_file(Path(path), limits, total_bytes)
-        if reason is not None:
-            issues.add(reason)
-            evidence = _FileEvidence(reason=reason)
+        if reason is not None or data is None:
+            issue = reason or 'font_unavailable'
+            issues.add(issue)
+            evidence = _FileEvidence(reason=issue)
         else:
             file_id = 'sha256:' + sha256(data).hexdigest()
             try:
@@ -405,8 +406,14 @@ def collect_font_evidence(records: Sequence[TextRecord], uses: Sequence[FontUse]
                 fonts.append(FontGlyph(use.family, file.file_id, None, 'unknown',
                                        file.reason, use.renderer_glyph_id))
                 continue
-            glyph_id = file.cmap.get(codepoint)
-            if glyph_id is not None and glyph_id >= file.num_glyphs:
+            cmap, num_glyphs = file.cmap, file.num_glyphs
+            if cmap is None or num_glyphs is None:
+                fonts.append(FontGlyph(use.family, file.file_id, None, 'unknown',
+                                       'font_evidence_incomplete', use.renderer_glyph_id))
+                issues.add('font_evidence_incomplete')
+                continue
+            glyph_id = cmap.get(codepoint)
+            if glyph_id is not None and glyph_id >= num_glyphs:
                 fonts.append(FontGlyph(use.family, file.file_id, glyph_id, 'unknown',
                                        'renderer_cmap_mismatch', use.renderer_glyph_id))
                 issues.add('renderer_cmap_mismatch')

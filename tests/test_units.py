@@ -1,9 +1,8 @@
-from dataclasses import replace
 import math
+from dataclasses import replace
 
 import pytest
-
-from _core_fixtures import module, text_record, glyph_evidence, Rect, Transform
+from _core_fixtures import Rect, Transform, glyph_evidence, module, text_record
 
 
 @pytest.mark.parametrize('changes,reason', [

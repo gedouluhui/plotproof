@@ -1,18 +1,15 @@
 """Adversarial process/PNG controls beyond ordinary PDF parser outcomes."""
-from concurrent.futures import ThreadPoolExecutor
-from copy import deepcopy
-from hashlib import sha256
 import base64
-from pathlib import Path
 import struct
 import subprocess
-import sys
 import threading
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from hashlib import sha256
 
 import pytest
-
 from _pdf_fixtures import pdf_bytes
 from test_pdf_input import api, read_bytes
 from test_pdf_process import worker_script

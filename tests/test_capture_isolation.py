@@ -2,15 +2,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
-from matplotlib.artist import Artist
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.backends.backend_pdf import RendererPdf
-from matplotlib.figure import Figure
-from matplotlib.table import Table
-from matplotlib.text import Text
 import matplotlib as mpl
 import pytest
-
+from matplotlib.artist import Artist
+from matplotlib.backends.backend_pdf import RendererPdf
+from matplotlib.table import Table
+from matplotlib.text import Text
 from test_capture import api, figure
 
 
@@ -50,7 +47,7 @@ def test_table_cell_text_is_in_inventory_and_has_emitted_identity():
 
 def test_annotated_text_box_excludes_arrow_union():
     fig=figure();ax=fig.subplots()
-    ann=ax.annotate('label',xy=(.8,.8),xytext=(.2,.2),arrowprops={'arrowstyle':'->'})
+    ax.annotate('label',xy=(.8,.8),xytext=(.2,.2),arrowprops={'arrowstyle':'->'})
     c=api().capture_pdf(fig)
     e=next(e for e in c.events if e.text=='label')
     # The far arrow would make a ~130pt wide box; the actual text is much narrower.
@@ -189,8 +186,8 @@ def test_tex_guard_precedes_all_layout_measurements(monkeypatch,location):
 @pytest.mark.parametrize('feature,issue', [
     ('effects','path_effect_capture_pending'),('clip','nonrectangular_clip_capture_pending')])
 def test_dynamic_coverage_features_cannot_be_silently_accepted(feature,issue):
-    from matplotlib.patheffects import Normal
     from matplotlib.patches import Circle
+    from matplotlib.patheffects import Normal
     fig=figure();text=fig.text(.2,.4,'dynamic feature')
     def change(event):
         if fig.canvas.is_saving():

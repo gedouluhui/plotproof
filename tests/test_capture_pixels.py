@@ -1,13 +1,12 @@
 """Cross-check captured alpha and crop against a separate real PDFium process."""
-from hashlib import sha256
 from io import BytesIO
 
-from PIL import Image
-from matplotlib.patches import Rectangle
 import pytest
+from matplotlib.patches import Rectangle
+from PIL import Image
+from test_capture import api, figure
 
 from plotproof.pdf_input import read_pdf
-from test_capture import api, figure
 
 
 @pytest.mark.parametrize('alpha,gray', [(None,102),(.6,102),(1,0)])
