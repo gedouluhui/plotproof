@@ -3,10 +3,10 @@ import json
 from dataclasses import replace
 
 import pytest
-
-from _core_fixtures import module, text_record, pdf_chars, Rect, Transform
-from plotproof import rules
+from _core_fixtures import Rect, Transform, module, pdf_chars, text_record
 from test_export import bars, figure
+
+from plotproof import rules
 from plotproof.export import check_figure
 
 
@@ -88,7 +88,7 @@ def test_union_sort_work_alone_cannot_exceed_declared_budget(monkeypatch):
     records = (text_record(1, 'aaaaaaaaaa', Rect(10, 10, 110, 20)),
                text_record(2, 'bbbbbbbbbb', Rect(210, 10, 310, 20)))
     chars = pdf_chars('aaaaaaaaaa', x=10) + pdf_chars('bbbbbbbbbb', x=210)
-    alignment = module('alignment').align_units(
+    module('alignment').align_units(
         module('units').enumerate_units(records, Transform(72, 0, 0), Rect(0, 0, 1000, 1000), 2), chars, {})
     sort_only = 2 * rules._union_sort_work(10) + rules._union_sort_work(100)
 

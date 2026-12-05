@@ -5,8 +5,8 @@ The internal result lacks those provenance fields and is not a §11 report.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Mapping, Sequence
 
 from .alignment import align_units
 from .evidence import GlyphEvidence, PdfChar, TextRecord
@@ -64,7 +64,7 @@ def check_core(*, records: Sequence[TextRecord], chars: Sequence[PdfChar],
     """Evaluate validated in-memory facts; ERROR dominates all other states."""
     validate_max_d3_work(max_d3_work)
     errors = tuple(dict(error) for error in errors)
-    budget_record = []
+    budget_record: list[dict | None] = []
     try:
         _check_references(records, fills, glyphs)
         units = enumerate_units(records, transform, page, source_units_total)

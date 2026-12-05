@@ -1,11 +1,10 @@
 """Assembly-level checks: a real save, the real reader and the frozen core."""
 import json
-from pathlib import Path
 
 import matplotlib as mpl
+import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-import pytest
 
 from plotproof.cli import main
 from plotproof.export import CheckError, check_figure, render_html

@@ -6,13 +6,13 @@ are trusted Python objects: their custom draw methods execute as in savefig.
 """
 from __future__ import annotations
 
+import threading
+import warnings
 from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
-import threading
-import warnings
 
 from .capture_events import AppliedAlpha, CapturedPdf, DrawEvent, SourceArtist
 from .evidence import SaveWarning
@@ -84,8 +84,8 @@ def _artists(fig):
 
 class _Recorder:
     def __init__(self, fig, output, max_events):
-        from matplotlib.text import Text
         from matplotlib.patches import Patch
+        from matplotlib.text import Text
         self.fig, self.output, self.max_events = fig, output, max_events
         self.Text, self.Patch = Text, Patch
         self.ids = {}
@@ -97,7 +97,7 @@ class _Recorder:
         self.font_use_keys = set()
         self.issues = set()
         self.vertex_count = 0
-        self.crop_calls = []
+        self.crop_calls: list[tuple[float, float, float, float]] = []
         self.hooks = _Hooks()
 
     def register(self, artist, owner=None):
@@ -296,7 +296,8 @@ class _Recorder:
                 raise CaptureError('unsupported_tex')
             box = original_tight(renderer,*args,**kwargs)
             if self.fig.canvas.is_saving():
-                self.crop_calls.append(tuple(map(float,box.bounds)))
+                x0, y0, width, height = box.bounds
+                self.crop_calls.append((float(x0), float(y0), float(width), float(height)))
             return box
 
         self.hooks.set(self.Text,'draw',text_draw)
@@ -358,7 +359,12 @@ def _capture_locked(fig, bbox_inches, pad_inches, transparent, max_events, max_p
         with warnings.catch_warnings(record=True):
             warnings.simplefilter('always')
             fig.canvas.draw()
-            pre = tuple(map(float,fig.get_tightbbox(fig.canvas.get_renderer()).bounds)) if bbox_inches=='tight' else None
+            if bbox_inches == 'tight':
+                x0, y0, x1, y1 = fig.get_tightbbox(fig.canvas.get_renderer()).bounds
+                pre: tuple[float, float, float, float] | None = (
+                    float(x0), float(y0), float(x1), float(y1))
+            else:
+                pre = None
         recorder.inventory()  # Layout may have created additional source artists.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
@@ -366,7 +372,7 @@ def _capture_locked(fig, bbox_inches, pad_inches, transparent, max_events, max_p
                 fig.savefig(output,format='pdf',bbox_inches=bbox_inches,pad_inches=float(pad),transparent=transparent,
                     metadata={'CreationDate':None,'ModDate':None,'Creator':'PlotProof CA1 capture'})
         saved = None
-        origin = (0.0,0.0)
+        origin: tuple[float, float] | None = (0.0, 0.0)
         if bbox_inches=='tight':
             if len(recorder.crop_calls)!=1:
                 recorder.issues.add('ambiguous_crop_origin');origin=None

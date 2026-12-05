@@ -2,18 +2,18 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from html import escape
-from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
-from pathlib import Path, PureWindowsPath
 import shutil
 import stat
 import sys
 import tempfile
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from html import escape
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path, PureWindowsPath
 
-from .export import CheckError, CheckReport, check_figure, render_html
+from .export import CheckReport, check_figure, render_html
 from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
 
 
@@ -56,7 +56,7 @@ class OutputError(ValueError):
 
 
 def _error_payload(code: str, message: str, recovery_backups=()) -> dict:
-    error = {'code': code, 'message': message}
+    error: dict[str, object] = {'code': code, 'message': message}
     if recovery_backups:
         error['recovery_backups'] = list(recovery_backups)
     return {'status': 'ERROR', 'error': error}
@@ -71,7 +71,7 @@ def _same_file(left: Path, right: Path) -> bool:
 
 def _preflight(json_path: str | None, html_path: str | None, *,
                force: bool = False, input_path: str | Path | None = None) -> tuple[Path | None, Path | None]:
-    destinations = []
+    destinations: list[Path | None] = []
     source = Path(input_path).resolve() if input_path is not None else None
     for raw in (json_path, html_path):
         if not raw:
@@ -92,16 +92,17 @@ def _preflight(json_path: str | None, html_path: str | None, *,
         if resolved.exists() and not resolved.is_file():
             raise OutputError('OUTPUT_NOT_FILE', 'Output destinations must be regular files.')
         destinations.append(resolved)
-    for path in destinations:
-        if path is None:
+    for target in destinations:
+        if target is None:
             continue
-        if path.parent.exists() and not path.parent.is_dir():
+        if target.parent.exists() and not target.parent.is_dir():
             raise OutputError('OUTPUT_PARENT', 'Output parent must be a directory.')
-        backup = path.with_name(path.name + '.plotproof-backup')
+        backup = target.with_name(target.name + '.plotproof-backup')
         if backup in destinations or backup == source or backup.exists() or backup.is_symlink():
             raise OutputError('OUTPUT_BACKUP_EXISTS', 'A named recovery backup already exists or collides with an output.')
-    if all(path is not None for path in destinations):
-        if destinations[0] == destinations[1] or _same_file(*destinations):
+    first, second = destinations
+    if first is not None and second is not None:
+        if first == second or _same_file(first, second):
             raise OutputError('OUTPUT_ALIAS', 'JSON and HTML destinations must be different files.')
     if not force and any(path is not None and path.exists() for path in destinations):
         raise OutputError('OUTPUT_EXISTS', 'Output already exists; use --force to replace it explicitly.')
@@ -143,16 +144,17 @@ def _publish_texts(items: list[tuple[Path, str]], expected=None) -> None:
         for path, text in items:
             path.parent.mkdir(parents=True, exist_ok=True)
             fd, name = tempfile.mkstemp(prefix='.' + path.name + '.', suffix='.tmp', dir=path.parent)
+            pending: int | None = fd
             temporary = Path(name)
             staged.append((path, temporary))
             try:
                 handle = os.fdopen(fd, 'w', encoding='utf-8', newline='\n')
-                fd = None
+                pending = None
                 with handle:
                     handle.write(text)
             finally:
-                if fd is not None:
-                    os.close(fd)
+                if pending is not None:
+                    os.close(pending)
         for path, _ in staged:
             if expected is not None and _output_identity(path) != expected.get(path):
                 raise OutputError('OUTPUT_CONFLICT', 'Output destination changed after preflight.')
@@ -212,8 +214,10 @@ def _save(report: CheckReport, json_path: str | None, html_path: str | None, *,
         html = render_html(report) if html_target is not None else None
     except Exception:
         raise OutputError('OUTPUT_SERIALIZATION_FAILED', 'Report serialization failed; no output was published.') from None
-    items = [] if json_target is None else [(json_target, payload)]
-    if html_target is not None:
+    items: list[tuple[Path, str]] = []
+    if json_target is not None:
+        items.append((json_target, payload))
+    if html_target is not None and html is not None:
         items.append((html_target, html))
     _publish_texts(items, expected)
     if json_target is None:
@@ -374,7 +378,7 @@ def _check_command(args) -> int:
 
 def _demo_command(args) -> int:
     output = Path(args.output).resolve()
-    destinations = []
+    destinations: list[Path] = []
     try:
         for name in ('clean', 'clipped'):
             pair = _preflight(str(output / (name + '.json')),
@@ -419,7 +423,7 @@ def _demo_command(args) -> int:
         _emit_error('OUTPUT_FAILED', 'Demo report publication failed.', None)
         return 2
     for name, report in reports:
-        print('%s: %s' % (name, report.state))
+        print(f'{name}: {report.state}')
     return 0
 
 

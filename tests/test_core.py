@@ -1,9 +1,8 @@
-from dataclasses import replace
 import json
+from dataclasses import replace
 
 import pytest
-
-from _core_fixtures import module, text_record, pdf_chars, glyph_evidence, Rect, Transform
+from _core_fixtures import Rect, Transform, glyph_evidence, module, pdf_chars, text_record
 from test_rules import occluder
 
 

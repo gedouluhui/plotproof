@@ -1,9 +1,9 @@
 """D1–D4 pure evidence rules. Inputs must already have capture provenance verified."""
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import Mapping, Sequence
 
 from .alignment import AlignmentResult
 from .evidence import GlyphEvidence
@@ -47,7 +47,7 @@ def estimate_d3_work(alignment: AlignmentResult, fills: Sequence[FilledRecord] =
     operand_work = (n - 1) * total if n else 0
     intersection_work = (total * total - squares) // 2
     aligned_counts = [count for uid, count in zip(
-        (u.record.source_object_id for u in supported), counts) if uid in alignment.assignments]
+        (u.record.source_object_id for u in supported), counts, strict=False) if uid in alignment.assignments]
     aligned_total = sum(aligned_counts)
     aligned_squares = sum(count * count for count in aligned_counts)
     witness_work = (aligned_total * aligned_total - aligned_squares) // 2
@@ -99,7 +99,7 @@ def _finding(rule: str, unit: Unit, confidence: str, box: Rect, evidence: dict,
 
 
 def _d1(unit: Unit, boxes: Sequence[Rect], page: Rect) -> Finding | None:
-    selected = {'high': [], 'medium': []}
+    selected: dict[str, list[Rect]] = {'high': [], 'medium': []}
     for box in boxes:
         band = boundary_evidence(box, page)
         if band:
@@ -129,7 +129,10 @@ def _d2(unit: Unit, boxes: Sequence[Rect], fills: Sequence[FilledRecord], page: 
     # Unknown-opacity intersections are possible, not confirmed coverage.
     confirmed = tuple(Rect(*b) for artist in artists if artist['effective_alpha'] is not None
                       for b in artist['intersection_boxes'])
-    return _finding('D2', unit, 'high' if high else 'medium', bounding_rect(cuts), {
+    bound = bounding_rect(cuts)
+    if bound is None:
+        return None
+    return _finding('D2', unit, 'high' if high else 'medium', bound, {
         'character_boxes': tuple(b.as_tuple() for b in boxes), 'occluders': artists,
         'joint_coverage': joint, 'confirmed_joint_coverage': union_area(confirmed) / area,
         'coverage_has_unknown_opacity': any(a['effective_alpha'] is None for a in artists),
@@ -142,8 +145,12 @@ def _d3(left: Unit, right: Unit, alignment: AlignmentResult,
     left_span = alignment.assignments.get(left.record.source_object_id)
     right_span = alignment.assignments.get(right.record.source_object_id)
     aligned = left_span is not None and right_span is not None
-    a = left_span.boxes if aligned else (left.box_pdf,)
-    b = right_span.boxes if aligned else (right.box_pdf,)
+    if left_span is not None and right_span is not None:
+        a = left_span.boxes
+        b = right_span.boxes
+    else:
+        a = (left.box_pdf,)
+        b = (right.box_pdf,)
     smaller = min(union_area(a), union_area(b))
     if smaller == 0:
         return None
@@ -162,18 +169,21 @@ def _d3(left: Unit, right: Unit, alignment: AlignmentResult,
             if witness:
                 break
     own_backgrounds = []
+    demoted = False
     for patch in sorted(fills, key=lambda fill: fill.source_object_id):
         if patch.owner_unit_id not in (left.record.source_object_id, right.record.source_object_id):
             continue
         effective = patch.facecolor_alpha * patch.artist_alpha
         intersects = bool(intersections(cuts, (patch.box_pdf,)))
+        demoted = demoted or (effective >= 0.95 and intersects)
         own_backgrounds.append({'owner_unit_id': patch.owner_unit_id,
             'source_object_id': patch.source_object_id, 'rectangle': patch.box_pdf.as_tuple(),
             'effective_alpha': effective, 'facecolor_alpha': patch.facecolor_alpha,
             'artist_alpha': patch.artist_alpha, 'intersects_overlap': intersects})
-    demoted = any(p['effective_alpha'] >= 0.95 and p['intersects_overlap'] for p in own_backgrounds)
     high = aligned and ratio >= 0.50 and witness is not None and not demoted
     bound = bounding_rect(cuts)
+    if bound is None:
+        return None
     return _finding('D3', left, 'high' if high else 'medium', bound, {
         'operand_set': 'char_unions' if aligned else 'source_bboxes',
         'left_boxes': tuple(box.as_tuple() for box in a),

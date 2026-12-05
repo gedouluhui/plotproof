@@ -19,6 +19,16 @@
 
 ## Unreleased
 
+- Add a deterministic frozen-manifest holdout generator with pre-execution sample ID, PDF,
+  source, label, code and runtime hashes; the seal excludes labels and records the lack of an
+  independent custodian or human PDF-review session.
+- Add a one-shot Windows-only holdout runner that refuses changed code/input/runtime evidence,
+  retains full raw reports, and publishes pooled/per-class precision, recall, false-PASS,
+  UNKNOWN and ERROR rates with 95% Wilson intervals. No detector threshold tuning is exposed.
+- Correct package metadata to describe bounded local font-cmap evidence and run CI on `v*` tags.
+- Record that v3 TDD exercised `H01.clean.s1` before sealing, burning the current manifest under
+  B0 §6.6; add a fail-closed `BURNED` guard and make no holdout accuracy claim.
+
 ## 0.1.0a3 — 2026-11-29
 
 - Add structured CLI errors, explicit force semantics, paired rollback-safe reports, OS-fd output isolation and strict Windows output-component checks.

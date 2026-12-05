@@ -38,7 +38,7 @@ def strict_equal(value: object, expected: object) -> bool:
         return (
             isinstance(value, list)
             and len(value) == len(expected)
-            and all(strict_equal(v, e) for v, e in zip(value, expected))
+            and all(strict_equal(v, e) for v, e in zip(value, expected, strict=False))
         )
     if isinstance(expected, dict):
         return (

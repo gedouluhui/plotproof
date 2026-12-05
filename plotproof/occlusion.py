@@ -1,8 +1,8 @@
 """Captured filled geometry in PDF points and conservative D2 contributions."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from .evidence import alpha, integer_id
 from .geometry import Rect, finite_number, intersections, union_area

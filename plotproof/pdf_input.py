@@ -2,18 +2,18 @@
 from __future__ import annotations
 
 import base64
-from dataclasses import asdict, dataclass
-from hashlib import sha256
 import json
-from math import ceil
 import os
-from pathlib import Path
 import re
 import struct
 import subprocess
 import sys
 import time
 import zlib
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from math import ceil
+from pathlib import Path
 
 from .evidence import PdfChar
 from .geometry import Rect, finite_number
@@ -145,32 +145,34 @@ def _run_worker(data: bytes, limits: PdfLimits, scale: float | None) -> dict:
     except OSError:
         raise PdfReadError('worker_crash') from None
     output = bytearray()
-    pipes = (process.stdin, process.stdout, process.stderr)
-    counts = {process.stdout: 0, process.stderr: 0}
-    position = 0
     view = memoryview(data)
     try:
-        for pipe in pipes:
+        stdin, stdout, stderr = process.stdin, process.stdout, process.stderr
+        if stdin is None or stdout is None or stderr is None:  # Popen with PIPE always yields pipes
+            raise PdfReadError('worker_crash')
+        counts = {stdout: 0, stderr: 0}
+        position = 0
+        for pipe in (stdin, stdout, stderr):
             os.set_blocking(pipe.fileno(), False)
         while True:
             if time.monotonic() >= deadline:
                 raise PdfReadError('timeout')
             exited = process.poll() is not None
             progressed = False
-            if not process.stdin.closed:
+            if not stdin.closed:
                 if exited or position == len(data):
-                    process.stdin.close()
+                    stdin.close()
                 else:
                     try:
-                        sent = os.write(process.stdin.fileno(), view[position:position+65536])
+                        sent = os.write(stdin.fileno(), view[position:position+65536])
                         position += sent
                         progressed |= sent > 0
                     except BlockingIOError:
                         pass
                     except BrokenPipeError:
-                        process.stdin.close()
+                        stdin.close()
             read_progress = False
-            for pipe in (process.stdout, process.stderr):
+            for pipe in (stdout, stderr):
                 if pipe.closed:
                     continue
                 # Fair bounded draining keeps the deadline and other pipe live.
@@ -186,10 +188,10 @@ def _run_worker(data: bytes, limits: PdfLimits, scale: float | None) -> dict:
                         break
                     read_progress = True
                     counts[pipe] += len(chunk)
-                    cap = limits.max_output_bytes if pipe is process.stdout else 65536
+                    cap = limits.max_output_bytes if pipe is stdout else 65536
                     if counts[pipe] > cap:
                         raise PdfReadError('output_limit')
-                    if pipe is process.stdout:
+                    if pipe is stdout:
                         output.extend(chunk)
             if exited and not read_progress:
                 break
@@ -201,8 +203,9 @@ def _run_worker(data: bytes, limits: PdfLimits, scale: float | None) -> dict:
         if process.poll() is None:
             process.kill()
         process.wait()
-        for pipe in pipes:
-            pipe.close()
+        for owned in (process.stdin, process.stdout, process.stderr):
+            if owned is not None:
+                owned.close()
         view.release()
     if process.returncode != 0:
         raise PdfReadError('worker_crash')

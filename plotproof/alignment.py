@@ -1,12 +1,12 @@
 """Frozen §7.1 canonicalization, candidate search and deterministic assignment."""
 from __future__ import annotations
 
+import unicodedata
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import hypot
 from statistics import median
 from types import MappingProxyType
-from typing import Mapping, Sequence
-import unicodedata
 
 from .evidence import GlyphEvidence, PdfChar
 from .geometry import Rect, iou
@@ -84,7 +84,7 @@ class AlignmentResult:
 
 def _source_searches(unit: Unit, glyphs: Sequence[GlyphEvidence]) -> list[tuple[Canonical, tuple[int, ...]]]:
     text = unit.record.text
-    searches = [(canonicalize(text, source=True), ())]
+    searches: list[tuple[Canonical, tuple[int, ...]]] = [(canonicalize(text, source=True), ())]
     removed = tuple(sorted({g.codepoint for g in glyphs if g.proven_missing and chr(g.codepoint) in text}))
     if removed:
         kept_indices = [i for i, c in enumerate(text) if ord(c) not in removed]
@@ -136,11 +136,12 @@ def align_units(units: UnitSet, chars: Sequence[PdfChar],
     pdf = canonicalize(''.join(c.text for c in chars), source=False)
     indices: list[list[int]] = [[] for _ in pdf.text]
     for original, canonical in enumerate(pdf.original_to_canonical):
-        indices[canonical].append(original)
+        if canonical is not None:
+            indices[canonical].append(original)
     unknown: dict[int, str] = {}
     valid_by_unit: dict[int, list[Span]] = {}
     all_by_unit: dict[int, list[Span]] = {}
-    pairs = []
+    pairs: list[tuple[int, Span]] = []
     for unit in units.units:
         uid = unit.record.source_object_id
         if unit.unsupported_reason:
@@ -168,7 +169,7 @@ def align_units(units: UnitSet, chars: Sequence[PdfChar],
         indistinguishable = any(
             (other.start, other.end) != (assigned.start, assigned.end)
             and other.canonical_text == assigned.canonical_text
-            and all(abs(a - b) <= 1.0 for a, b in zip(other.box.as_tuple(), assigned.box.as_tuple()))
+            and all(abs(a - b) <= 1.0 for a, b in zip(other.box.as_tuple(), assigned.box.as_tuple(), strict=False))
             for other in all_by_unit[uid])
         best = valid_by_unit[uid][:2]
         tied = (len(best) == 2 and hypot(best[0].box.center[0] - best[1].box.center[0],

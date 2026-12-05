@@ -39,7 +39,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,7 +155,7 @@ def main() -> int:
 
     record: dict[str, object] = {
         "spike_version": 1,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "git_head": git_head(),
         "old_validator_sha256": sha256_bytes(old_validator),
         "old_manifest_sha256": sha256_bytes(old_manifest_bytes),
