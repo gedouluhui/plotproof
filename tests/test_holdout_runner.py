@@ -166,6 +166,7 @@ def test_seal_validation_detects_pdf_tampering_and_label_changes(
     # seal_existing refuses to run outside the frozen Windows runtime. That gate has its
     # own coverage; here we exercise the seal's tamper checks, so pin the runtime view.
     monkeypatch.setattr(generator, 'validate_environment', lambda env: None)
+    monkeypatch.setattr(holdout, 'require_windows', lambda platform_name=None: None)
     monkeypatch.setattr(generator, 'pinned_environment',
                         lambda: dict(holdout.EXPECTED_ENVIRONMENT))
     manifest = holdout.load_manifest()
