@@ -209,7 +209,10 @@ def test_seal_validation_detects_pdf_tampering_and_label_changes(tmp_path: Path)
         "label_review_log_sha256": holdout.sha256_file(review_log_path),
         "label_review_status": "machine_generated_unreviewed",
         "code_sha256": holdout.code_fingerprint(),
-        "environment": dict(holdout.EXPECTED_ENVIRONMENT),
+        # seal_existing re-reads the live runtime, so the fabricated record must carry the
+        # live fingerprint too. Hardcoding EXPECTED_ENVIRONMENT here made this test pass
+        # only on hosts whose installed versions happened to match the pin.
+        "environment": dict(holdout.pinned_environment()),
         "samples": samples,
         "protocol_limitations": [],
     }
