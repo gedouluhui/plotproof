@@ -158,9 +158,16 @@ def test_pinned_environment_rejects_wrong_platform_and_versions() -> None:
         holdout.validate_environment(changed, platform_name="win32")
 
 
-def test_seal_validation_detects_pdf_tampering_and_label_changes(tmp_path: Path) -> None:
+def test_seal_validation_detects_pdf_tampering_and_label_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import json
 
+    # seal_existing refuses to run outside the frozen Windows runtime. That gate has its
+    # own coverage; here we exercise the seal's tamper checks, so pin the runtime view.
+    monkeypatch.setattr(generator, 'validate_environment', lambda env: None)
+    monkeypatch.setattr(generator, 'pinned_environment',
+                        lambda: dict(holdout.EXPECTED_ENVIRONMENT))
     manifest = holdout.load_manifest()
     sample_ids = holdout.holdout_sample_ids(manifest)
     sample_id = sample_ids[0]
@@ -209,10 +216,7 @@ def test_seal_validation_detects_pdf_tampering_and_label_changes(tmp_path: Path)
         "label_review_log_sha256": holdout.sha256_file(review_log_path),
         "label_review_status": "machine_generated_unreviewed",
         "code_sha256": holdout.code_fingerprint(),
-        # seal_existing re-reads the live runtime, so the fabricated record must carry the
-        # live fingerprint too. Hardcoding EXPECTED_ENVIRONMENT here made this test pass
-        # only on hosts whose installed versions happened to match the pin.
-        "environment": dict(holdout.pinned_environment()),
+        "environment": dict(holdout.EXPECTED_ENVIRONMENT),
         "samples": samples,
         "protocol_limitations": [],
     }
