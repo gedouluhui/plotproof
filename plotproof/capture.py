@@ -115,7 +115,8 @@ class _Recorder:
                 from matplotlib.colors import to_rgba
                 color = float(to_rgba(artist.get_color())[3])
             elif isinstance(artist, self.Patch):
-                color = float(artist.get_facecolor()[3])
+                from matplotlib.colors import to_rgba
+                color = float(to_rgba(artist.get_facecolor())[3])
             raw_alpha = artist.get_alpha()
             self.sources.append(SourceArtist(uid, type(artist).__name__,
                 artist.get_text() if isinstance(artist,self.Text) else None,
@@ -179,7 +180,8 @@ class _Recorder:
             from matplotlib.colors import to_rgba
             raw_color = float(to_rgba(artist.get_color())[3])
         elif isinstance(artist,self.Patch):
-            raw_color = float(artist.get_facecolor()[3])
+            from matplotlib.colors import to_rgba
+            raw_color = float(to_rgba(artist.get_facecolor())[3])
         self.events.append(DrawEvent(len(self.events),kind,uid,
             None if source is None else source.artist_class,box,self.applied(gc,color,text=kind=='text'),
             None if raw_alpha is None else float(raw_alpha),raw_color,text,size,angle,vertices,codes))
@@ -193,7 +195,7 @@ class _Recorder:
             import matplotlib as mpl
             from matplotlib import font_manager
             font = renderer._get_font_ttf(prop)
-            paths = tuple(font_manager.fontManager._find_fonts_by_props(prop))
+            paths = tuple(font_manager.fontManager._find_fonts_by_props(prop))  # type: ignore[attr-defined, unused-ignore]
             if not paths or len(paths) > _MAX_FONT_STACK:
                 self.issues.add('font_stack_limit')
                 return
@@ -236,8 +238,8 @@ class _Recorder:
     def install(self):
         from matplotlib.backends.backend_pdf import RendererPdf
         original_text = self.Text.draw
-        original_layout = self.Text._get_layout
-        original_patch = self.Patch._draw_paths_with_artist_properties
+        original_layout = self.Text._get_layout  # type: ignore[attr-defined, unused-ignore]
+        original_patch = self.Patch._draw_paths_with_artist_properties  # type: ignore[attr-defined, unused-ignore]
         original_emit_text = RendererPdf.draw_text
         original_emit_path = RendererPdf.draw_path
         original_tight = self.fig.get_tightbbox
