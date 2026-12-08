@@ -19,8 +19,15 @@ venv/
 # Generated holdout samples and labels (sealed; only seal.json is committed)
 benchmark/holdout/*
 !benchmark/holdout/seal.json
+!benchmark/holdout/BURNED
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .pytest-tmp/
+
+# Local verification virtualenvs
+.venv*/
+
+# Internal planning notes
+.superpowers/

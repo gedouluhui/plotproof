@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
@@ -43,8 +43,8 @@ MUTATIONS = [
     ('no_background_demotion', 'rules', (('and not demoted', 'and True'),),
      'test_rules.py::test_d3_own_opaque_background_demotes_not_suppresses'),
     ('source_box_for_ink', 'rules', (
-        ('a = left_span.boxes if aligned else (left.box_pdf,)', 'a = (left.box_pdf,)'),
-        ('b = right_span.boxes if aligned else (right.box_pdf,)', 'b = (right.box_pdf,)'),),
+        ('a = left_span.boxes', 'a = (left.box_pdf,)'),
+        ('b = right_span.boxes', 'b = (right.box_pdf,)'),),
      'test_rules.py::test_d3_uses_unions_not_outer_bboxes'),
     ('cross_confidence_suppression', 'rules', (
         ('higher.confidence == finding.confidence and PRIORITY', 'PRIORITY'),),

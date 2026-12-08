@@ -1,0 +1,950 @@
+{
+  "schema_version": 2,
+  "frozen_at": "2026-12-01",
+  "product": "PlotProof",
+  "split_policy": "template_family",
+  "registration": {
+    "status": "preregistered_before_generation",
+    "registered_on": "2026-12-01",
+    "seeds": {
+      "clean": [
+        3
+      ],
+      "defect": [
+        4,
+        5
+      ]
+    },
+    "supersedes": {
+      "manifest": "benchmark/manifest.json",
+      "manifest_sha256_at_supersession": "f837fe95f76792e19244a6d75d85d7a1bed7ea311105637e59c5750d8db04f3e",
+      "burned_fixture": "H01.clean.s1",
+      "burn_marker": "benchmark/holdout/BURNED",
+      "reason": "The v2 TDD worker contract invoked the unchanged detector on H01.clean.s1 before a seal existed (B0 section 6.6). The whole v2 holdout is therefore unusable for confirmatory claims."
+    },
+    "holdout_template_ids": [
+      "H13",
+      "H14",
+      "H15",
+      "H16",
+      "H17",
+      "H18",
+      "H19",
+      "H20",
+      "H21",
+      "H22",
+      "H23",
+      "H24"
+    ],
+    "holdout_counterexample_ids": [
+      "L13",
+      "L14",
+      "L15",
+      "L16",
+      "L17",
+      "L18"
+    ],
+    "holdout_sample_count": 114,
+    "declaration": "This fixture list was committed before any fixture in it was generated or executed. No detector output for any sample below existed when it was written."
+  },
+  "label_binding": {
+    "layout": "constrained",
+    "axis_label_rotation": 0,
+    "axis_labelpad_pt": 4.0,
+    "left_ylabel_ha": "right",
+    "right_ylabel_ha": "left",
+    "supylabel_ha": "left",
+    "colorbar_orientation": "horizontal",
+    "colorbar_label_rotation": 0,
+    "colorbar_label_role": "xlabel",
+    "clean_sample_check": "no page clipping and no D3 candidate with smaller-union coverage >= 0.15"
+  },
+  "save_binding": {
+    "matplotlib_version": "3.10.8",
+    "backend": "Agg",
+    "pdf_fonttype": 42,
+    "figure_dpi": 100,
+    "figure_size_inches": [
+      10.0,
+      6.0
+    ],
+    "base_font_size_pt": 10.0,
+    "layout": "constrained",
+    "axes_unicode_minus": false,
+    "transparent": false,
+    "font_family_ascii": "DejaVu Sans",
+    "font_family_cjk": "Noto Sans CJK SC",
+    "cjk_font_scope": "per-text fontproperties",
+    "bbox_inches": null,
+    "pad_inches": null,
+    "pad_inches_effective": 0.1
+  },
+  "variants": [
+    "clean",
+    "clip",
+    "occlude",
+    "overlap",
+    "missing_glyph"
+  ],
+  "defect_variants": [
+    "clip",
+    "occlude",
+    "overlap",
+    "missing_glyph"
+  ],
+  "seeds": {
+    "clean": [
+      3
+    ],
+    "defect": [
+      4,
+      5
+    ]
+  },
+  "injection_binding": {
+    "clip": "at least one aligned target character box has positive area A and A_out >= 0.5*A, or is a positive-area box whose center is strictly outside the page",
+    "occlude": "one contributing artist with alpha_eff >= 0.95, later recorded paint order, supported occluder geometry, R_a inside the page, and its own coverage of the target character union >= 0.90",
+    "overlap": "both members aligned, r >= 0.50 on their character-box unions, one character-box pair overlapping >= 0.5 pt in both axes, and neither own opaque background patch intersecting the overlap",
+    "missing_glyph": "exactly one character absent from every resolved font: U+20000"
+  },
+  "templates": [
+    {
+      "id": "D01",
+      "family": "line_basic",
+      "split": "dev",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks",
+        "yticks",
+        "legend_inside",
+        "single_series"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": false
+      }
+    },
+    {
+      "id": "D02",
+      "family": "line_multi",
+      "split": "dev",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_inside",
+        "three_series",
+        "y_unit"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 3,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": true
+      }
+    },
+    {
+      "id": "D03",
+      "family": "bar_vertical",
+      "split": "dev",
+      "chart": "bar",
+      "language": "en",
+      "similarity_group": "bar",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks",
+        "value_labels"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "mode": "single",
+        "values": [
+          3,
+          6,
+          4,
+          8,
+          5,
+          7
+        ],
+        "value_labels": true
+      }
+    },
+    {
+      "id": "D04",
+      "family": "bar_grouped",
+      "split": "dev",
+      "chart": "bar",
+      "language": "en",
+      "similarity_group": "bar",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_inside",
+        "two_groups",
+        "xticks"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "mode": "grouped",
+        "values": [
+          3,
+          6,
+          4,
+          8,
+          5,
+          7
+        ],
+        "value_labels": false
+      }
+    },
+    {
+      "id": "D05",
+      "family": "scatter",
+      "split": "dev",
+      "chart": "scatter",
+      "language": "en",
+      "similarity_group": "scatter",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "annotations",
+        "grid"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "points": 6,
+        "annotations": 3,
+        "grid": true,
+        "legend": true
+      }
+    },
+    {
+      "id": "D06",
+      "family": "histogram",
+      "split": "dev",
+      "chart": "histogram",
+      "language": "en",
+      "similarity_group": "distribution",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "bins": 12,
+        "samples": 200
+      }
+    },
+    {
+      "id": "D07",
+      "family": "boxplot",
+      "split": "dev",
+      "chart": "box",
+      "language": "en",
+      "similarity_group": "distribution",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks",
+        "four_groups"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "groups": 4
+      }
+    },
+    {
+      "id": "D08",
+      "family": "heatmap",
+      "split": "dev",
+      "chart": "heatmap",
+      "language": "en",
+      "similarity_group": "matrix",
+      "features": [
+        "title",
+        "colorbar",
+        "colorbar_label",
+        "xticks",
+        "yticks",
+        "colorbar_horizontal"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "grid": 30,
+        "colorbar_label": "Color value"
+      }
+    },
+    {
+      "id": "D09",
+      "family": "pie",
+      "split": "dev",
+      "chart": "pie",
+      "language": "en",
+      "similarity_group": "part_to_whole",
+      "features": [
+        "title",
+        "slice_labels",
+        "percent_labels"
+      ],
+      "target_role": "title",
+      "params": {
+        "values": [
+          4,
+          6,
+          3,
+          5
+        ],
+        "labels": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ]
+      }
+    },
+    {
+      "id": "D10",
+      "family": "errorbar",
+      "split": "dev",
+      "chart": "errorbar",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_inside",
+        "five_points"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "points": 6,
+        "legend": true
+      }
+    },
+    {
+      "id": "D11",
+      "family": "log_scale",
+      "split": "dev",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "log_y",
+        "log_ticks_plain_text"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": false,
+        "log_y": true
+      },
+      "note": "Log tick labels are plain text via the callable FuncFormatter('{:g}'.format) and contain no '$'; the bare string '{:g}' is not callable. Default mathdefault log labels are out of scope (section 3.2) and would push the clean sample below the 0.90 coverage gate.",
+      "tick_formatter": "FuncFormatter('{:g}'.format)"
+    },
+    {
+      "id": "D12",
+      "family": "datetime_axis",
+      "split": "dev",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "time",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "date_ticks_horizontal"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "dates": true,
+        "points": 8,
+        "legend": false
+      },
+      "note": "Date tick labels are horizontal (date_ticks_horizontal); rotated ticks are out of scope (section 3.2) and would push the clean sample below the 0.90 coverage gate."
+    },
+    {
+      "id": "H13",
+      "family": "line_annotated",
+      "split": "holdout",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks",
+        "markers",
+        "single_series"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "points": 24,
+        "freq": 0.7,
+        "phase": 0.3,
+        "legend": false,
+        "markers": true
+      }
+    },
+    {
+      "id": "H14",
+      "family": "violin_five",
+      "split": "holdout",
+      "chart": "violin",
+      "language": "en",
+      "similarity_group": "distribution",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "xticks",
+        "five_groups"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "groups": 5
+      }
+    },
+    {
+      "id": "H15",
+      "family": "bar_stacked_three",
+      "split": "holdout",
+      "chart": "bar",
+      "language": "en",
+      "similarity_group": "bar",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_inside",
+        "three_stacks",
+        "xticks"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "mode": "stacked",
+        "values": [
+          3,
+          6,
+          4,
+          8,
+          5,
+          7
+        ],
+        "stacks": 3
+      }
+    },
+    {
+      "id": "H16",
+      "family": "bar_horizontal_six",
+      "split": "holdout",
+      "chart": "barh",
+      "language": "en",
+      "similarity_group": "bar",
+      "features": [
+        "title",
+        "xlabel",
+        "long_category_labels",
+        "six_bars"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "categories": [
+          "Long category A",
+          "Long category B",
+          "Category C",
+          "Category D",
+          "Category E",
+          "Category F"
+        ],
+        "values": [
+          8,
+          6,
+          10,
+          7,
+          9,
+          5
+        ]
+      }
+    },
+    {
+      "id": "H17",
+      "family": "contour_colorbar",
+      "split": "holdout",
+      "chart": "contour",
+      "language": "en",
+      "similarity_group": "matrix",
+      "features": [
+        "title",
+        "colorbar",
+        "colorbar_label",
+        "xticks",
+        "yticks",
+        "colorbar_horizontal"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "grid": 28,
+        "levels": 10,
+        "colorbar_label": "Level"
+      }
+    },
+    {
+      "id": "H18",
+      "family": "twin_axes_dual",
+      "split": "holdout",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "two_ylabels",
+        "legend_inside",
+        "dual_y"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": true,
+        "twin": true
+      }
+    },
+    {
+      "id": "H19",
+      "family": "area_stacked_two",
+      "split": "holdout",
+      "chart": "area",
+      "language": "en",
+      "similarity_group": "area",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_inside",
+        "two_series",
+        "stacked"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 2,
+        "points": 30
+      }
+    },
+    {
+      "id": "H20",
+      "family": "dense_ticks_thirty",
+      "split": "holdout",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "thirty_xticks",
+        "minor_ticks"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "dense": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": false
+      },
+      "note": "Thirty major x ticks at rotation 0 with four minor subdivisions per interval; the dense-tick family exercises label crowding without leaving the supported set.",
+      "tick_binding": {
+        "x_major_ticks": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ],
+        "x_limits": [
+          -0.5,
+          29.5
+        ],
+        "x_minor_subdivisions": 4,
+        "x_label_rotation": 0,
+        "x_label_format": "{:d}"
+      }
+    },
+    {
+      "id": "H21",
+      "family": "scientific_notation",
+      "split": "holdout",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "scientific_offset",
+        "xticks"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 1,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": false,
+        "sci": true,
+        "ylim": [
+          0,
+          5000
+        ]
+      },
+      "note": "Offset text is plain 1e3 notation (axes.formatter.use_mathtext=False); mathtext offsets are out of scope (section 3.2).",
+      "tick_formatter": "ScalarFormatter(useMathText=False)"
+    },
+    {
+      "id": "H22",
+      "family": "legend_below_axes",
+      "split": "holdout",
+      "chart": "line",
+      "language": "en",
+      "similarity_group": "line",
+      "features": [
+        "title",
+        "xlabel",
+        "ylabel",
+        "legend_below_axes",
+        "bbox_to_anchor"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "series": 2,
+        "points": 30,
+        "freq": 0.5,
+        "phase": 0.0,
+        "legend": true,
+        "legend_position": "below"
+      }
+    },
+    {
+      "id": "H23",
+      "family": "subplots_suptitle",
+      "split": "holdout",
+      "chart": "subplots_1x2",
+      "language": "en",
+      "similarity_group": "layout",
+      "features": [
+        "suptitle",
+        "shared_xlabel",
+        "shared_ylabel",
+        "two_axes",
+        "legends"
+      ],
+      "target_role": "suptitle",
+      "labels_horizontal": true,
+      "params": {
+        "panels": 2
+      }
+    },
+    {
+      "id": "H24",
+      "family": "units_negative_cjk",
+      "split": "holdout",
+      "chart": "bar",
+      "language": "zh_en",
+      "similarity_group": "bar",
+      "features": [
+        "title_cjk",
+        "title",
+        "ylabel_cjk_unit",
+        "negative_values",
+        "ascii_minus",
+        "thousands_separator"
+      ],
+      "target_role": "title",
+      "labels_horizontal": true,
+      "params": {
+        "mode": "single",
+        "values": [
+          -9000,
+          -5000,
+          0,
+          5000,
+          9000,
+          2000
+        ],
+        "cjk_title": true,
+        "cjk_ylabel": true,
+        "thousands": true,
+        "ylim": [
+          -10000,
+          10000
+        ],
+        "ylabel": "数值 Units"
+      },
+      "tick_formatter": "FuncFormatter('{:,}'.format)",
+      "tick_binding": {
+        "y_limits": [
+          -10000,
+          10000
+        ],
+        "y_major_ticks": [
+          -10000,
+          -5000,
+          0,
+          5000,
+          10000
+        ],
+        "y_label_rotation": 0,
+        "y_label_format": "{:,d}"
+      }
+    }
+  ],
+  "counterexamples": [
+    {
+      "id": "L01",
+      "family": "legal_text_on_white_bbox",
+      "split": "dev",
+      "kind": "white_label",
+      "params": {
+        "text": "White background"
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L02",
+      "family": "framed_legend_over_data",
+      "split": "dev",
+      "kind": "framed_legend",
+      "params": {
+        "frameon": true
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L03",
+      "family": "narrow_gap_between_texts",
+      "split": "dev",
+      "kind": "narrow_gap",
+      "params": {
+        "text": "I I",
+        "offset": 0.025
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L04",
+      "family": "rotated_text_out_of_scope",
+      "split": "dev",
+      "kind": "rotated_text",
+      "params": {
+        "rotation": 45
+      },
+      "expected_state": "UNKNOWN",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L05",
+      "family": "near_edge_inside_page",
+      "split": "dev",
+      "kind": "near_edge",
+      "params": {
+        "x": 0.995
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L06",
+      "family": "translucent_cover_medium_alpha",
+      "split": "dev",
+      "kind": "translucent_cover",
+      "params": {
+        "alpha": 0.5
+      },
+      "expected_state": "UNKNOWN",
+      "note": "Legal construction that must not be reported as a supported defect.",
+      "alpha_binding": {
+        "facecolor_alpha": 0.5,
+        "artist_alpha": 1.0
+      }
+    },
+    {
+      "id": "L13",
+      "family": "white_label_on_heatmap",
+      "split": "holdout",
+      "kind": "white_label",
+      "params": {
+        "text": "White label",
+        "on_heatmap": true
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L14",
+      "family": "frameless_legend_over_data",
+      "split": "holdout",
+      "kind": "framed_legend",
+      "params": {
+        "frameon": false
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L15",
+      "family": "colorbar_label_close_no_overlap",
+      "split": "holdout",
+      "kind": "colorbar_label",
+      "params": {
+        "label": "Value"
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L16",
+      "family": "axis_label_outside_axes_inside_page",
+      "split": "holdout",
+      "kind": "outside_axes_label",
+      "params": {
+        "x": -0.08
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    },
+    {
+      "id": "L17",
+      "family": "tight_bbox_includes_annotation",
+      "split": "holdout",
+      "kind": "tight_bbox",
+      "params": {
+        "text": "Tight page keeps this annotation"
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect.",
+      "save_override": {
+        "bbox_inches": "tight"
+      }
+    },
+    {
+      "id": "L18",
+      "family": "multiline_text_line_spacing",
+      "split": "holdout",
+      "kind": "multiline",
+      "params": {
+        "lines": 3
+      },
+      "expected_state": "PASS",
+      "note": "Legal construction that must not be reported as a supported defect."
+    }
+  ],
+  "counts": {
+    "templates_total": 24,
+    "templates_dev": 12,
+    "templates_holdout": 12,
+    "samples_per_template": 9,
+    "clean_samples_total": 24,
+    "defect_samples_total": 192,
+    "counterexamples_total": 12,
+    "samples_total": 228,
+    "holdout_samples": 114,
+    "dev_samples": 114,
+    "defect_instances_total": 192,
+    "defect_instances_holdout": 96,
+    "per_defect_class_total": {
+      "clipped_text": 48,
+      "missing_glyph": 48,
+      "occluded_text": 48,
+      "overlapping_text": 48
+    },
+    "per_defect_class_holdout": {
+      "clipped_text": 24,
+      "missing_glyph": 24,
+      "occluded_text": 24,
+      "overlapping_text": 24
+    }
+  }
+}

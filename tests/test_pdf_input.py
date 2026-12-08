@@ -1,15 +1,14 @@
+import json
+import math
+import subprocess
+import sys
 from hashlib import sha256
 from importlib import import_module, util
 from io import BytesIO
-import json
-import math
-from pathlib import Path
-import subprocess
-import sys
 
 import pytest
-
 from _pdf_fixtures import pdf_bytes
+
 from plotproof.geometry import Rect
 
 
@@ -143,7 +142,7 @@ def test_invalid_hash_path_and_non_pdf_extension_are_explicit(tmp_path):
 
 
 def test_reader_parent_never_loads_native_stack_even_when_rendering(tmp_path):
-    a = api()
+    api()
     path = tmp_path / 'input.pdf'; path.write_bytes(pdf_bytes())
     code = """
 import sys, json

@@ -1,21 +1,20 @@
 """Local cmap evidence from the fonts selected by the real PDF text renderer."""
 from __future__ import annotations
 
-from dataclasses import replace
+import struct
 from hashlib import sha256
 from importlib import import_module, util
 from pathlib import Path
-import struct
 
+import matplotlib as mpl
+import pytest
+from _core_fixtures import Rect, Transform, pdf_chars, text_record
 from fontTools import subset
 from fontTools.ttLib import TTFont
-import matplotlib as mpl
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, findfont
-import pytest
 
-from _core_fixtures import module, text_record, pdf_chars, Rect, Transform
 from plotproof.capture import capture_pdf
 from plotproof.core import check_core
 from plotproof.evidence import SaveWarning

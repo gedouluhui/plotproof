@@ -1,8 +1,7 @@
 from dataclasses import replace
 
 import pytest
-
-from _core_fixtures import module, text_record, pdf_chars, glyph_evidence, Rect, Transform
+from _core_fixtures import Rect, Transform, glyph_evidence, module, pdf_chars, text_record
 from test_alignment import align
 
 
@@ -14,7 +13,8 @@ def occluder(object_id=8, box=None, **changes):
     return replace(record, **changes)
 
 
-def detect(records, chars, fills=(), glyphs=None, page=Rect(0, 0, 100, 100)):
+def detect(records, chars, fills=(), glyphs=None, page=None):
+    page = Rect(0, 0, 100, 100) if page is None else page
     result = align(records, chars, glyphs)
     return module('rules').detect_rules(result, page, fills, glyphs or {})
 

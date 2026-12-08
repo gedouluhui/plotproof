@@ -1,0 +1,8 @@
+status=BURNED_FOR_CONFIRMATORY_USE
+rule=B0_PREREGISTRATION_SECTION_6.6
+sample_id=H01.clean.s1
+cause=The TDD worker contract invoked the unchanged detector on the deterministic frozen H01.clean.s1 input before benchmark/holdout/seal.json existed.
+detected_at_utc=2026-11-30
+consequence=No confirmatory sealed-holdout metrics may be claimed from this manifest. A new preregistered seed/template set and full rerun are required.
+threshold_tuning_after_detection=none
+partial_generation=stopped_and_removed

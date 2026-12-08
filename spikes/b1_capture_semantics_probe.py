@@ -8,24 +8,23 @@ closed explicitly. No PNG, post-save tightbbox measurement, or detector score.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from hashlib import sha256
-from io import BytesIO
-from pathlib import Path
 import json
 import platform
 import re
+from datetime import UTC, datetime
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
 from threading import Lock
 
 import matplotlib as mpl
+import numpy as np
+import PIL
+import pypdfium2 as pdfium
 from matplotlib import ft2font
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-import numpy as np
-import PIL
-import pypdfium2 as pdfium
-
 
 _PROBE_LOCK = Lock()
 _PAGE_TOLERANCE_PT = 1e-4  # PDFium reports float-sized page dimensions.
@@ -182,8 +181,8 @@ def _bbox_case(*, constrained: bool) -> dict:
     pdf = _inspect_pdf(data)
     pre_prediction = [(dimension + 2 * 0.1) * 72 for dimension in pre[2:]]
     save_prediction = [(dimension + 2 * 0.1) * 72 for dimension in saved[2:]]
-    pre_error = [a - b for a, b in zip(pdf["page_size_pt"], pre_prediction)]
-    save_error = [a - b for a, b in zip(pdf["page_size_pt"], save_prediction)]
+    pre_error = [a - b for a, b in zip(pdf["page_size_pt"], pre_prediction, strict=False)]
+    save_error = [a - b for a, b in zip(pdf["page_size_pt"], save_prediction, strict=False)]
     pre_matches = all(abs(error) <= _PAGE_TOLERANCE_PT for error in pre_error)
     save_matches = all(abs(error) <= _PAGE_TOLERANCE_PT for error in save_error)
     classification = "inconclusive"
@@ -210,8 +209,8 @@ def _bbox_case(*, constrained: bool) -> dict:
         "pdf": pdf,
         "interpretation": {
             "classification": classification,
-            "save_minus_pre_bounds_inches": [a - b for a, b in zip(saved, pre)],
-            "bounds_agree_within_1e_9_inches": all(abs(a - b) <= 1e-9 for a, b in zip(saved, pre)),
+            "save_minus_pre_bounds_inches": [a - b for a, b in zip(saved, pre, strict=False)],
+            "bounds_agree_within_1e_9_inches": all(abs(a - b) <= 1e-9 for a, b in zip(saved, pre, strict=False)),
             "pre_prediction_error_pt": pre_error,
             "save_prediction_error_pt": save_error,
             "pre_prediction_matches_pdf": pre_matches,
@@ -252,7 +251,7 @@ def run_probe() -> dict:
     return {
         "schema_version": 1,
         "classification": "capture_contract_counterexamples",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "script_sha256": sha256(Path(__file__).resolve().read_bytes()).hexdigest(),
         "versions": {
             "python": platform.python_version(),
@@ -343,7 +342,7 @@ def _assert_premises_and_controls(report: dict) -> None:
         pdf = case["pdf"]
         assert pdf["page_count"] == 1 and pdf["rotation_degrees"] == 0
         assert len(pdf["page_size_pt"]) == 2 and len(saved["bounds_inches"]) == 4
-        for actual, extent in zip(pdf["page_size_pt"], saved["bounds_inches"][2:]):
+        for actual, extent in zip(pdf["page_size_pt"], saved["bounds_inches"][2:], strict=False):
             assert abs(actual - (extent + 0.2) * 72) <= 1e-4
 
 

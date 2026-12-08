@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "plotproof"
 version = "0.1.0a4"
-description = "Source-assisted export evidence for Matplotlib figures (B1 preview: clipped/overlapping text, no font evidence)"
+description = "Source-assisted export evidence for Matplotlib figures with bounded local font-cmap evidence"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
@@ -49,3 +49,33 @@ packages = ["plotproof"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+exclude = [".venv", ".venv-verify", ".venv-*", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+# E701/E702 are pure layout preferences about one-line `if x: return y` statements.
+# They are not enforced by large projects either, and rewriting them would bury the
+# real review signal under cosmetic churn.
+ignore = ["E701", "E702"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["plotproof"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["plotproof"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+check_untyped_defs = true
+ignore_missing_imports = true
+show_error_codes = true
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]

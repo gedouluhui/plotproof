@@ -17,11 +17,12 @@ What it does not do, and says so in the report:
 """
 from __future__ import annotations
 
+import tempfile
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-import tempfile
 
 from .capture import CaptureError, _artists, capture_pdf
+from .capture_events import DrawEvent
 from .core import CoreResult, check_core
 from .evidence import TextRecord
 from .font_evidence import collect_font_evidence
@@ -30,7 +31,6 @@ from .occlusion import FilledRecord
 from .pdf_input import PdfReadError, read_pdf
 from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
 from .units import AccountingError, exclusion_reason
-
 
 CHECKS_EVALUATED = ('D1_clipped_text', 'D2_occluded_text', 'D3_overlapping_text',
                     'D4_missing_glyph')
@@ -145,8 +145,8 @@ def _collect(fig, captured, transform: Transform, page: Rect) -> _Collection:
         result.errors.append({'stage': 'inventory', 'message': 'source_count_mismatch'})
         return result
 
-    text_events = {}
-    fill_events = {}
+    text_events: dict[int, DrawEvent] = {}
+    fill_events: dict[int, list[DrawEvent]] = {}
     for event in captured.events:
         if event.source_object_id is None:
             continue
@@ -156,7 +156,7 @@ def _collect(fig, captured, transform: Transform, page: Rect) -> _Collection:
             fill_events.setdefault(event.source_object_id, []).append(event)
 
     renderer = fig.canvas.get_renderer()
-    for artist, source in zip(artists, sources):
+    for artist, source in zip(artists, sources, strict=False):
         if type(artist).__name__ != source.artist_class:
             result.errors.append({'stage': 'inventory', 'message': 'source_inventory_mismatch'})
             return result
@@ -327,64 +327,61 @@ def _check_figure(fig, *, bbox_inches=None, pad_inches=None, transparent=False,
             temporary.unlink(missing_ok=True)
 
 
+_REPORT_STYLE = """<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:60rem;padding:0 1rem;color:#1b1b1b}
+h1{font-size:1.4rem;margin:0 0 .25rem}
+.state{display:inline-block;padding:.15rem .5rem;border-radius:.25rem;background:#eee;font-weight:600}
+table{border-collapse:collapse;width:100%;margin:1rem 0}
+th,td{border-bottom:1px solid #ddd;padding:.35rem .5rem;text-align:left;font-size:.92rem}
+code{background:#f4f4f4;padding:.05rem .25rem;border-radius:.2rem}
+.muted{color:#555}
+</style>"""
+
+
 def render_html(report: CheckReport) -> str:
     """Offline, script-free report for a browser or a CI artifact."""
     from html import escape
     rows = []
     for finding in report.findings:
-        rows.append('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
+        rows.append('<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>'.format(
             escape(finding['rule_id']), escape(finding['defect_class']),
             escape(str(finding['source_object_id'])), escape(finding['confidence']),
-            escape(', '.join('%.1f' % value for value in finding['box_pdf_points']))))
+            escape(', '.join(f'{value:.1f}' for value in finding['box_pdf_points']))))
     if not rows:
         rows.append('<tr><td colspan="5">No finding in the assessed classes.</td></tr>')
-    unknown = ''.join('<li>%s: %s</li>' % (escape(str(item.get('source_object_id'))),
+    unknown = ''.join('<li>{}: {}</li>'.format(escape(str(item.get('source_object_id'))),
                                            escape(str(item.get('reason'))))
                       for item in report.unknown_objects)
-    errors = ''.join('<li>%s: %s</li>' % (escape(str(item.get('stage'))),
+    errors = ''.join('<li>{}: {}</li>'.format(escape(str(item.get('stage'))),
                                           escape(str(item.get('message'))))
                      for item in report.errors)
     coverage = report.coverage or {}
     fonts = report.font_evidence or {}
-    font_issues = ''.join('<li>%s</li>' % escape(str(issue))
+    font_issues = ''.join(f'<li>{escape(str(issue))}</li>'
                           for issue in fonts.get('issues', ()))
-    font_summary = ('status %s · code points %d · covered %d · missing %d · unknown %d · font files %d'
-                    % (fonts.get('status', 'n/a'), fonts.get('codepoints', 0),
-                       fonts.get('covered', 0), fonts.get('missing', 0),
-                       fonts.get('unknown', 0), fonts.get('font_files', 0)))
-    return """<!doctype html>
+    font_summary = (f"status {fonts.get('status', 'n/a')} · code points {fonts.get('codepoints', 0)}"
+                    f" · covered {fonts.get('covered', 0)} · missing {fonts.get('missing', 0)}"
+                    f" · unknown {fonts.get('unknown', 0)} · font files {fonts.get('font_files', 0)}")
+    ratio = 'n/a' if coverage.get('ratio') is None else f"{coverage['ratio']:.3f}"
+    page_w, page_h = report.page_size_pt
+    return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>PlotProof report</title>
-<style>
-body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:60rem;padding:0 1rem;color:#1b1b1b}
-h1{font-size:1.4rem;margin:0 0 .25rem}
-.state{display:inline-block;padding:.15rem .5rem;border-radius:.25rem;background:#eee;font-weight:600}
-table{border-collapse:collapse;width:100%%;margin:1rem 0}
-th,td{border-bottom:1px solid #ddd;padding:.35rem .5rem;text-align:left;font-size:.92rem}
-code{background:#f4f4f4;padding:.05rem .25rem;border-radius:.2rem}
-.muted{color:#555}
-</style></head><body>
+{_REPORT_STYLE}
+</head><body>
 <h1>PlotProof report</h1>
-<p><span class="state">%(state)s</span> <span class="muted">assessed: %(assessed)s — not assessed: %(missing)s</span></p>
-<p class="muted">page %(page_w).1f × %(page_h).1f pt · units %(units)d · aligned coverage %(ratio)s ·
-input <code>%(digest)s</code> · PDFium %(pdfium)s</p>
+<p><span class="state">{escape(report.state)}</span> <span class="muted">assessed: {escape(', '.join(report.assessed))} — not assessed: {escape(', '.join(report.not_assessed))}</span></p>
+<p class="muted">page {page_w:.1f} × {page_h:.1f} pt · units {report.source_units_total} · aligned coverage {ratio} ·
+input <code>{escape(report.input_sha256)}</code> · PDFium {escape(report.pdfium_version)}</p>
 <h2>Findings</h2>
 <table><thead><tr><th>Rule</th><th>Class</th><th>Source</th><th>Confidence</th><th>Box (pt)</th></tr></thead>
-<tbody>%(rows)s</tbody></table>
-<h2>Unaligned / unsupported</h2><ul>%(unknown)s</ul>
+<tbody>{''.join(rows)}</tbody></table>
+<h2>Unaligned / unsupported</h2><ul>{unknown or '<li>none</li>'}</ul>
 <h2>D4 font cmap evidence</h2>
-<p>%(font_summary)s</p>
-<ul>%(font_issues)s</ul>
-<h2>Capture and accounting limits</h2><ul>%(errors)s</ul>
+<p>{escape(font_summary)}</p>
+<ul>{font_issues or '<li>none</li>'}</ul>
+<h2>Capture and accounting limits</h2><ul>{errors or '<li>none</li>'}</ul>
 <p class="muted">PASS means no supported defect was found with sufficient coverage in the assessed classes.
 It does not mean the figure is correct, and it is not a benchmark result.</p>
 </body></html>
-""" % {'state': escape(report.state), 'assessed': escape(', '.join(report.assessed)),
-       'missing': escape(', '.join(report.not_assessed)),
-       'page_w': report.page_size_pt[0], 'page_h': report.page_size_pt[1],
-       'units': report.source_units_total,
-       'ratio': 'n/a' if coverage.get('ratio') is None else '%.3f' % coverage['ratio'],
-       'digest': escape(report.input_sha256), 'pdfium': escape(report.pdfium_version),
-       'rows': ''.join(rows), 'unknown': unknown or '<li>none</li>',
-       'font_summary': escape(font_summary), 'font_issues': font_issues or '<li>none</li>',
-       'errors': errors or '<li>none</li>'}
+"""

@@ -1,10 +1,11 @@
 """Unrounded binary64 rectangle geometry in bottom-left PDF coordinates."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from math import isfinite
-from typing import Iterable, Literal
+from typing import Literal
 
 
 def finite_number(value: float, name: str) -> float:

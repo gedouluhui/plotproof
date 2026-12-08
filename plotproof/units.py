@@ -1,8 +1,8 @@
 """Recompute the frozen ordered source-unit predicate without trusting wrapper totals."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from .evidence import TextRecord
 from .geometry import Rect, Transform
@@ -40,7 +40,10 @@ def exclusion_reason(record: TextRecord, transform: Transform, page: Rect) -> st
     if record.clip_box_display is not None and record.bbox_display.intersection(record.clip_box_display) is None:
         return 'fully_clipped'
     if record.tick_location is not None:
-        low, high = sorted(record.view_limits)
+        limits = record.view_limits
+        if limits is None:
+            raise AccountingError('tick location present without view limits')
+        low, high = sorted(limits)
         if not low <= record.tick_location <= high:
             return 'tick_outside_view'
     return None

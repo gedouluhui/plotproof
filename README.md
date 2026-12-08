@@ -1,16 +1,23 @@
 # PlotProof
 
+[![CI](https://github.com/gedouluhui/plotproof/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/plotproof/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/gedouluhui/plotproof?label=release&sort=semver)](https://github.com/gedouluhui/plotproof/releases)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://github.com/gedouluhui/plotproof/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/gedouluhui/plotproof)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/plotproof/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/plotproof)
+
 **Source-assisted export evidence for Matplotlib figures.** PlotProof records what a
 figure intends to draw at save time, compares that record with the exported PDF, and
 reports what went wrong — or `UNKNOWN` when the evidence is not strong enough.
 
-> **Status: B1 engineering preview (2026-11-19).** The deterministic checker core, the
-> bounded PDF reader and the CA1 save-time capture layer are implemented and tested.
-> An experimental assembly runs the whole path end to end on one figure.
-> It is **not** a certified detector: there is no holdout run and no accuracy number.
-> D4 now uses bounded local font-cmap evidence; unavailable provenance is reported as
-> `UNKNOWN`, never as a missing-glyph pass. Read
-> [What this does not do](#what-this-does-not-do) before trusting any output.
+> **Status: B1 engineering preview with v3 holdout tooling.** The deterministic checker core,
+> bounded PDF reader, CA1 capture layer and reproducible sealed-holdout runner are implemented
+> and tested. There is **no valid holdout result or accuracy number**: the v3 TDD worker contract
+> exercised `H01.clean.s1` before sealing, which burns this manifest for confirmatory use under
+> B0 §6.6. The runner refuses burned holdouts; a new preregistered seed/template set is required.
+> D4 uses bounded local font-cmap evidence; unavailable provenance is reported as `UNKNOWN`,
+> never as a missing-glyph pass. Read [What this does not do](#what-this-does-not-do) before
+> trusting any output.
 
 ## The problem
 
@@ -182,9 +189,10 @@ text, unresolved alignment, coverage below 0.90, or a finding at medium confiden
 
 ## What this does not do
 
-- **No holdout, no accuracy claim.** The benchmark manifest is frozen at B0; its
-  holdout has never been generated or inspected. Nothing here is a precision/recall
-  measurement.
+- **No valid holdout, no accuracy claim.** The v3 TDD worker test ran the frozen
+  `H01.clean.s1` input before sealing. B0 §6.6 therefore burns this manifest for confirmatory
+  use; no precision/recall result from it would be valid. `benchmark/holdout/BURNED` records
+  the cause, and the runner fails closed on that marker.
 - **Font evidence is bounded and local.** D4 reads Unicode cmaps only from the renderer-selected
   font files, binds them by SHA-256, and treats missing, malformed or over-budget provenance as
   `UNKNOWN`. It does not certify font licensing, embedding, or every backend/version combination.
@@ -258,7 +266,7 @@ Verified facts worth knowing before extending this:
 | B1 | deterministic core for D1–D4, bounded PDF reader, CA1 capture | core/reader/capture implemented and tested |
 | B1.5 | end-to-end assembly, D1/D3 assessment, class-scoped reports | this preview |
 | B2 | font evidence (D4), complete paint inventory (D2 for collections/images), dev-split calibration | not started |
-| B3 | one sealed holdout run, preregistered report | not started |
+| B3 | one sealed holdout run, preregistered report | runner implemented; current manifest burned by pre-seal TDD exposure |
 | B4 | release, documentation, examples | not started |
 
 ## Development
@@ -267,9 +275,31 @@ Verified facts worth knowing before extending this:
 .venv/Scripts/python -m pip install -e ".[dev]"
 python -m pytest              # run the full suite; see task report for verified totals
 .venv/Scripts/python benchmark/validate_manifest.py
+
+# Windows + the pinned runtime/font only; generate once, review once, then execute once:
+.venv/Scripts/python benchmark/generate_holdout.py --generate-only --output-dir benchmark/holdout
+# Owner opens every PDF and corrects labels in the logged review session; no detector runs.
+.venv/Scripts/python benchmark/generate_holdout.py --seal-reviewed --reviewed-by OWNER --output-dir benchmark/holdout
+.venv/Scripts/python benchmark/run_holdout.py --holdout-dir benchmark/holdout
 ```
 
-CI runs the suite on Ubuntu 3.12 and Windows 3.12 with Matplotlib 3.10.8.
+The generator seals all 114 holdout sample IDs and PDF/source hashes before benchmark execution.
+Generation writes `generation.json`, unreviewed `labels.json` and `label_review_log.json`, but no
+seal. Sealing is a separate explicit step requiring `--reviewed-by`; it rejects changed code,
+runtime, labels or malformed review metadata and binds the review-log hash. The runner verifies
+the frozen manifest, labels, code bytes, pinned Windows runtime and every input hash, logs the
+unseal, refuses burned holdouts, and refuses a second run once predictions exist. It writes
+`predictions.jsonl`, full `raw_outcomes.jsonl`, `results.json` and `summary.md`; the summary
+reports pooled and per-class precision/recall, false-PASS, UNKNOWN/ERROR rates, macro alignment
+coverage and 95% Wilson intervals. Generated holdout files are git-ignored. The procedural seal
+is not access control: no independent custodian or human PDF label-review session is claimed by
+the tooling itself, and synthetic-template results do not establish real-world accuracy.
+
+The current runner implements the detector metrics and Wilson intervals, but **not** the B0
+baseline-B delta gate or template-cluster bootstrap. Its aggregate `all_pass` therefore fails
+closed. See [B3 holdout methodology](docs/B3_HOLDOUT.md) for evidence boundaries and commands.
+
+CI runs the suite on Ubuntu 3.12 and Windows 3.12 with Matplotlib 3.10.8, and on `v*` tags.
 
 ## License
 
@@ -326,10 +356,10 @@ python -m plotproof check does-not-exist.py --json missing-report.json --html mi
 Expected: The missing figure module returns a structured stdout JSON error with exit 2 and no success is claimed. Existing outputs require explicit `--force`; safe error JSON is published when possible. `--max-d3-work` bounds all D3 pair evaluation.
 
 ### Evidence and coverage boundaries
-Evidence includes the full pytest suite for the deterministic core, bounded PDF reader, CA1 capture, structured CLI, safe publication, complexity budget, local font-cmap evidence and end-to-end assembly. There is no holdout run or accuracy number. D4 is assessed only when renderer-selected font provenance is available; otherwise it is explicitly UNKNOWN. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
+Evidence includes the full pytest suite for the deterministic core, bounded PDF reader, CA1 capture, structured CLI, safe publication, complexity budget, local font-cmap evidence, end-to-end assembly and sealed-holdout validation/metrics. There is no valid holdout run or accuracy number: pre-seal TDD exposure burned the current manifest under B0 §6.6. D4 is assessed only when renderer-selected font provenance is available; otherwise it is explicitly UNKNOWN. PASS means only that no supported defect was found with sufficient coverage in assessed classes.
 
 ### Support status
-Version 0.1.0a4 is a B1 engineering preview for Python 3.12 and Matplotlib 3.10.8. The PDF worker path is verified on Windows only. It is not a certified detector and has no accuracy claim. Maintenance is best-effort with no SLA.
+Version 0.1.0a4 is a B1 engineering preview for Python 3.12 and Matplotlib 3.10.8. The PDF worker path is verified on Windows only. The v3 sealed-holdout runner is implemented, but the current manifest is burned and has no valid accuracy claim. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Rotated text, mathtext, TeX, wrapped/rasterized text, path effects, arbitrary/multi-page/rotated PDFs, and semantic or aesthetic judgment are outside scope. D2 is skipped when images or collections prevent a complete paint inventory. D3 is skipped as a whole when its declared work budget is exceeded. Output rollback is not crash atomicity.

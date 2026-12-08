@@ -33,7 +33,7 @@ def test_output_cannot_alias_input_module(tmp_path, alias):
             else:
                 os.link(module, destination)
         except OSError as error:
-            pytest.skip('link creation unsupported: %s' % error)
+            pytest.skip(f'link creation unsupported: {error}')
     with pytest.raises(cli.OutputError) as caught:
         cli._save(report(), str(destination), None, force=True, input_path=module)
     assert caught.value.code == 'INPUT_ALIAS'
@@ -46,7 +46,7 @@ def test_symlink_destination_is_refused_even_when_dangling(tmp_path):
     try:
         destination.symlink_to(target)
     except OSError as error:
-        pytest.skip('symlink creation unsupported: %s' % error)
+        pytest.skip(f'symlink creation unsupported: {error}')
     with pytest.raises(cli.OutputError) as caught:
         cli._save(report(), str(destination), None, force=True)
     assert caught.value.code == 'OUTPUT_SYMLINK'
@@ -318,7 +318,7 @@ def test_demo_preflight_rejects_cross_report_hardlink_aliases(tmp_path):
     try:
         os.link(first, output / 'clipped.html')
     except OSError as error:
-        pytest.skip('hardlink creation unsupported: %s' % error)
+        pytest.skip(f'hardlink creation unsupported: {error}')
     assert cli.main(['demo', '--output', str(output), '--force']) == 2
     assert first.read_text(encoding='utf-8') == 'old evidence'
 

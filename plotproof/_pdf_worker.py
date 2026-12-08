@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import base64
+import json
+import sys
 from hashlib import sha256
 from io import BytesIO
-import json
 from pathlib import Path
-import sys
 
 # -I excludes both cwd and PYTHONPATH. Add only this installed package's root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
