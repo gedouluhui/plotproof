@@ -1,0 +1,15 @@
+$ plotproof demo --output demo
+clean: PASS
+clipped: FAIL
+# exit 0: a clean figure and one with a clipped label
+
+$ plotproof check missing.py
+{
+  "error": {
+    "code": "INPUT_NOT_FOUND",
+    "message": "The input module does not exist."
+  },
+  "status": "ERROR"
+}
+# exit 2: a figure module that does not exist
+
