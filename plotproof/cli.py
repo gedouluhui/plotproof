@@ -16,6 +16,11 @@ from pathlib import Path, PureWindowsPath
 from .export import CheckReport, check_figure, render_html
 from .rules import DEFAULT_MAX_D3_WORK, validate_max_d3_work
 
+_EXAMPLES = """examples:
+  plotproof demo --output plotproof-demo
+  plotproof check figure.py --output report.html
+"""
+
 
 class StructuredParser(argparse.ArgumentParser):
     def error(self, message):
@@ -429,7 +434,9 @@ def _demo_command(args) -> int:
 
 def main(argv=None) -> int:
     parser = StructuredParser(prog='plotproof',
-                                     description='Source-assisted export evidence for Matplotlib figures.')
+                                     description='Source-assisted export evidence for Matplotlib figures.',
+                                     epilog=_EXAMPLES,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
     demo = sub.add_parser('demo', help='run a clean and a deliberately clipped sample')
     demo.add_argument('--output', default='plotproof-demo', help='directory for reports')
