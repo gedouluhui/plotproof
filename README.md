@@ -6,13 +6,13 @@
 [![License](https://img.shields.io/github/license/gedouluhui/plotproof)](LICENSE)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/plotproof/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/plotproof)
 
-![Recorded terminal session](docs/assets/demo.svg)
-
-*The demo builds a clean figure and one whose tick label is clipped, and reports both. `check` then refuses a figure module that does not exist rather than reporting a verdict about nothing. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
-
 **Source-assisted export evidence for Matplotlib figures.** PlotProof records what a
 figure intends to draw at save time, compares that record with the exported PDF, and
 reports what went wrong — or `UNKNOWN` when the evidence is not strong enough.
+
+![Recorded terminal session](docs/assets/demo.svg)
+
+*The demo builds a clean figure and one whose tick label is clipped, and reports both. `check` then refuses a figure module that does not exist rather than reporting a verdict about nothing. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
 
 > **Status: B1 engineering preview with v3 holdout tooling.** The deterministic checker core,
 > bounded PDF reader, CA1 capture layer and reproducible sealed-holdout runner are implemented
